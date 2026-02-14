@@ -1,0 +1,38 @@
+# Chạy chỉ PostgreSQL cho development local (host port 5433 để tránh trùng với PostgreSQL cài trên máy)
+# Usage: npm run db:up  hoặc  docker compose -f docker-compose.dev.yml up -d
+# App chạy trên host: npm run start:dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: media-be-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-media_db}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-media_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Giao diện web quản lý PostgreSQL: mở browser → http://localhost:8080
+  # Đăng nhập: System = PostgreSQL, Server = postgres, User = postgres, Password = postgres, Database = media_db
+  adminer:
+    image: adminer:latest
+    container_name: media-be-adminer
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+
+volumes:
+  postgres_data:
