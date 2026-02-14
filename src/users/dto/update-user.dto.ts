@@ -8,7 +8,11 @@ export class UpdateUserDto {
   @IsEmail()
   email?: string;
 
-  @ApiPropertyOptional({ example: 'newpass123', minLength: 6, description: 'Mật khẩu mới, tối thiểu 6 ký tự (tùy chọn)' })
+  @ApiPropertyOptional({
+    example: 'newpass123',
+    minLength: 6,
+    description: 'Mật khẩu mới, tối thiểu 6 ký tự (tùy chọn)',
+  })
   @IsOptional()
   @IsString()
   @MinLength(6, { message: 'Mật khẩu tối thiểu 6 ký tự' })

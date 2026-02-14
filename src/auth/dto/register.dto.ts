@@ -6,7 +6,12 @@ export class RegisterDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'password123', minLength: 6, description: 'Mật khẩu tối thiểu 6 ký tự', required: true })
+  @ApiProperty({
+    example: 'password123',
+    minLength: 6,
+    description: 'Mật khẩu tối thiểu 6 ký tự',
+    required: true,
+  })
   @IsString()
   @MinLength(6, { message: 'Mật khẩu tối thiểu 6 ký tự' })
   password: string;

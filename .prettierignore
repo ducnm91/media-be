@@ -1,0 +1,13 @@
+# Build & dependencies
+dist
+node_modules
+build
+coverage
+
+# Lock & generated
+package-lock.json
+*.min.js
+
+# Misc
+.env
+.env.*
