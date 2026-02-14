@@ -32,6 +32,9 @@ Adminer (quản lý DB qua browser): **http://localhost:8080** — Server: `post
 ## Tích hợp với Frontend
 
 - **Tài liệu API (Swagger):** **http://localhost:3000/api** — xem danh sách endpoint, request/response, thử API trực tiếp (nhập Bearer token sau khi login).
+- **Gửi thông tin API dạng text cho frontend:**
+  - **http://localhost:3000/api-json** — OpenAPI spec (JSON), copy hoặc dùng tool convert.
+  - **http://localhost:3000/api-doc** — Tài liệu dạng Markdown (endpoint, request, response), mở trong browser rồi copy toàn bộ hoặc “Save as” thành file `.md`.
 - **Base URL:** `http://localhost:3000` (hoặc biến môi trường `VITE_API_URL` / `NEXT_PUBLIC_API_URL` tùy stack).
 - **CORS:** Đã bật, frontend chạy origin khác (ví dụ localhost:5173) vẫn gọi được API.
 - **Auth:** Gửi header `Authorization: Bearer <access_token>` cho route cần đăng nhập (lấy token từ `POST /auth/login`).
