@@ -6,6 +6,7 @@ import {
   Body,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
@@ -15,27 +16,23 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from './user.entity';
 import { User } from './user.entity';
 
+@ApiTags('users')
+@ApiBearerAuth()
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  /**
-   * Chỉ cập nhật role của user.
-   * PATCH /users/:id/role
-   */
   @Patch(':id/role')
+  @ApiOperation({ summary: 'Chỉ cập nhật role (chỉ admin)' })
   async updateRole(@Param('id') id: string, @Body() dto: UpdateRoleDto) {
     const user = await this.usersService.updateRole(id, dto.role);
     return this.toResponse(user);
   }
 
-  /**
-   * Cập nhật user (email, password, role). Gửi trường nào thì cập nhật trường đó.
-   * PUT /users/:id
-   */
   @Put(':id')
+  @ApiOperation({ summary: 'Cập nhật user: email, password, role (chỉ admin)' })
   async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     const user = await this.usersService.update(id, dto);
     return this.toResponse(user);

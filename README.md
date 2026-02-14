@@ -29,6 +29,13 @@ npm run start:dev
 App: **http://localhost:3000**  
 Adminer (quản lý DB qua browser): **http://localhost:8080** — Server: `postgres`, User/Password: `postgres`, Database: `media_db`
 
+## Tích hợp với Frontend
+
+- **Tài liệu API (Swagger):** **http://localhost:3000/api** — xem danh sách endpoint, request/response, thử API trực tiếp (nhập Bearer token sau khi login).
+- **Base URL:** `http://localhost:3000` (hoặc biến môi trường `VITE_API_URL` / `NEXT_PUBLIC_API_URL` tùy stack).
+- **CORS:** Đã bật, frontend chạy origin khác (ví dụ localhost:5173) vẫn gọi được API.
+- **Auth:** Gửi header `Authorization: Bearer <access_token>` cho route cần đăng nhập (lấy token từ `POST /auth/login`).
+
 ## Lệnh thêm
 
 | Lệnh | Mô tả |
