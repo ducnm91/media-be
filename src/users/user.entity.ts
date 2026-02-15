@@ -7,8 +7,11 @@ import {
 } from 'typeorm';
 
 export enum UserRole {
-  USER = 'user',
+  SUPER_ADMIN = 'super_admin',
   ADMIN = 'admin',
+  MANAGER = 'manager',
+  EDITOR = 'editor',
+  USER = 'user',
 }
 
 @Entity('users')
