@@ -1,4 +1,4 @@
-import { Controller, Patch, Put, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Put, Param, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -17,6 +17,14 @@ import { User } from './user.entity';
 @Roles(UserRole.ADMIN)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Danh sách user (chỉ admin)' })
+  @ApiOkResponse({ description: 'Danh sách user', type: [UserResponseDto] })
+  async list() {
+    const users = await this.usersService.findAll();
+    return users.map((u) => this.toResponse(u));
+  }
 
   @Patch(':id/role')
   @ApiOperation({ summary: 'Chỉ cập nhật role (chỉ admin)' })
