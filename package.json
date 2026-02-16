@@ -21,9 +21,12 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:up": "docker compose -f docker-compose.dev.yml up -d --remove-orphans",
     "db:down": "docker compose -f docker-compose.dev.yml down",
+    "seed": "nest build && node dist/seed/run-seed.js",
     "jwt:secret": "node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.990.0",
+    "@aws-sdk/s3-request-presigner": "^3.990.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.3",
     "@nestjs/core": "^11.0.1",

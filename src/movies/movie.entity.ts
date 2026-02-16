@@ -1,0 +1,54 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Genre } from '../genres/genre.entity';
+
+@Entity('movies')
+export class Movie {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  title: string;
+
+  @Column({ type: 'varchar', length: 320, nullable: true })
+  slug: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  posterUrl: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  trailerUrl: string | null;
+
+  /** Đường dẫn file HLS manifest (.m3u8) trên R2, ví dụ: movies/abc-uuid/master.m3u8 */
+  @Column({ type: 'varchar', length: 512, nullable: true })
+  hlsManifestKey: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  releaseYear: number | null;
+
+  @Column({ type: 'int', nullable: true, comment: 'Thời lượng (phút)' })
+  durationMinutes: number | null;
+
+  @Column('uuid')
+  genreId: string;
+
+  @ManyToOne(() => Genre, (genre) => genre.movies, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'genreId' })
+  genre: Genre;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

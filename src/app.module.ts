@@ -5,10 +5,18 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { GenresModule } from './genres/genres.module';
+import { MoviesModule } from './movies/movies.module';
+import { RatingsModule } from './ratings/ratings.module';
+import { CommentsModule } from './comments/comments.module';
+import { WatchHistoryModule } from './watch-history/watch-history.module';
+import { SeedModule } from './seed/seed.module';
+import { R2Module } from './r2/r2.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    R2Module,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
@@ -21,6 +29,12 @@ import { AuthModule } from './auth/auth.module';
     }),
     UsersModule,
     AuthModule,
+    GenresModule,
+    MoviesModule,
+    RatingsModule,
+    CommentsModule,
+    WatchHistoryModule,
+    SeedModule,
   ],
   controllers: [AppController],
   providers: [AppService],

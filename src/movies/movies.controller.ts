@@ -1,0 +1,248 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  Res,
+  Req,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Response, Request } from 'express';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiQuery,
+} from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
+import { MoviesService } from './movies.service';
+import { RatingsService } from '../ratings/ratings.service';
+import { CommentsService } from '../comments/comments.service';
+import { WatchHistoryService } from '../watch-history/watch-history.service';
+import { R2Service } from '../r2/r2.service';
+import { CreateMovieDto } from './dto/create-movie.dto';
+import { UpdateMovieDto } from './dto/update-movie.dto';
+import { Movie } from './movie.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { User, UserRole } from '../users/user.entity';
+
+@ApiTags('movies')
+@Controller('movies')
+export class MoviesController {
+  constructor(
+    private readonly moviesService: MoviesService,
+    private readonly ratingsService: RatingsService,
+    private readonly commentsService: CommentsService,
+    private readonly watchHistoryService: WatchHistoryService,
+    private readonly r2Service: R2Service,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Danh sách phim (public). Pagination + tìm kiếm (q) + lọc thể loại (genreId)',
+  })
+  @ApiQuery({ name: 'genreId', required: false, description: 'Lọc theo thể loại (UUID)' })
+  @ApiQuery({ name: 'q', required: false, description: 'Tìm kiếm theo tên hoặc mô tả phim' })
+  @ApiQuery({ name: 'page', required: false, description: 'Trang (mặc định 1)' })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: 'Số phần tử/trang (mặc định 10, tối đa 50)',
+  })
+  @ApiOkResponse({ description: 'items, total, page, limit, totalPages' })
+  findAll(
+    @Query('genreId') genreId?: string,
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const pageNum = page ? parseInt(page, 10) : 1;
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    return this.moviesService.findAll(genreId, q, pageNum, limitNum);
+  }
+
+  @Get(':id/full')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Chi tiết phim đầy đủ: rating, số comment; nếu đăng nhập thêm myRating, myProgress',
+  })
+  @ApiOkResponse({
+    description: 'Phim + genre + ratingSummary + commentCount + myRating? + myProgress?',
+  })
+  async findOneFull(@Param('id') id: string, @CurrentUser() user?: User) {
+    const movie = await this.moviesService.findOne(id);
+    const [ratingSummary, commentCount] = await Promise.all([
+      this.ratingsService.getSummary(id),
+      this.commentsService.countByMovie(id),
+    ]);
+    const result: Record<string, unknown> = {
+      ...movie,
+      ratingSummary,
+      commentCount,
+    };
+    if (user) {
+      const [myRating, myProgress] = await Promise.all([
+        this.ratingsService.getUserRating(id, user.id),
+        this.watchHistoryService.getProgress(id, user.id),
+      ]);
+      result.myRating = myRating;
+      result.myProgress = myProgress?.progressSeconds ?? null;
+    }
+    return result;
+  }
+
+  @Get(':id/stream-url')
+  @ApiOperation({
+    summary:
+      'URL phát HLS cho HLS.js. Public nếu R2 public; nếu private thì trả URL proxy qua backend.',
+  })
+  @ApiOkResponse({ description: '{ url: string } — đưa url vào HLS.js' })
+  async getStreamUrl(@Param('id') id: string, @Req() req: Request) {
+    const movie = await this.moviesService.findOne(id);
+    if (!movie.hlsManifestKey) throw new NotFoundException('Phim chưa có stream HLS');
+    const publicUrl = this.r2Service.getPublicUrl(movie.hlsManifestKey);
+    if (publicUrl) return { url: publicUrl };
+    const base = this.config.get<string>('APP_URL') ?? `${req.protocol}://${req.get('host')}`;
+    return { url: `${base.replace(/\/$/, '')}/movies/${id}/hls` };
+  }
+
+  @Get(':id/upload-url')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy presigned URL để upload file lên R2 (chỉ admin)' })
+  @ApiQuery({
+    name: 'filename',
+    required: true,
+    description: 'Tên file (vd: master.m3u8, segment0.ts)',
+  })
+  @ApiQuery({
+    name: 'contentType',
+    required: false,
+    description: 'Content-Type (mặc định application/octet-stream)',
+  })
+  @ApiOkResponse({
+    description:
+      '{ url, key } — PUT file lên url, sau đó PATCH movie với hlsManifestKey = key cho file .m3u8',
+  })
+  async getUploadUrl(
+    @Param('id') id: string,
+    @Query('filename') filename: string,
+    @Query('contentType') contentType?: string,
+  ) {
+    await this.moviesService.findOne(id);
+    if (!this.r2Service.isConfigured()) throw new NotFoundException('R2 chưa cấu hình');
+    const key = `movies/${id}/${filename}`;
+    const url = await this.r2Service.getPresignedUploadUrl(
+      key,
+      900,
+      contentType ?? 'application/octet-stream',
+    );
+    if (!url) throw new NotFoundException('Không tạo được presigned URL');
+    return { url, key };
+  }
+
+  @Get(':id/hls')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Proxy manifest HLS từ R2 (cần đăng nhập)' })
+  async streamHlsManifest(@Param('id') id: string, @Res() res: Response) {
+    const movie = await this.moviesService.findOne(id);
+    if (!movie.hlsManifestKey || !this.r2Service.isConfigured()) {
+      throw new NotFoundException('Phim không có stream hoặc R2 chưa cấu hình');
+    }
+    const obj = await this.r2Service.getObjectStream(movie.hlsManifestKey);
+    if (!obj) throw new NotFoundException('Không đọc được manifest từ R2');
+    res.setHeader('Content-Type', obj.contentType ?? 'application/vnd.apple.mpegurl');
+    if (obj.contentLength != null) res.setHeader('Content-Length', String(obj.contentLength));
+    obj.stream.pipe(res);
+  }
+
+  @Get(':id/hls/:subdir/:file')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Proxy segment HLS (thư mục con, vd 720p/segment0.ts)' })
+  async streamHlsSegmentSubdir(
+    @Param('id') id: string,
+    @Param('subdir') subdir: string,
+    @Param('file') file: string,
+    @Res() res: Response,
+  ) {
+    await this.streamHlsFile(id, `${subdir}/${file}`, res);
+  }
+
+  @Get(':id/hls/:file')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Proxy segment HLS (cùng thư mục manifest)' })
+  async streamHlsSegment(
+    @Param('id') id: string,
+    @Param('file') file: string,
+    @Res() res: Response,
+  ) {
+    await this.streamHlsFile(id, file, res);
+  }
+
+  private async streamHlsFile(movieId: string, pathSegment: string, res: Response): Promise<void> {
+    const movie = await this.moviesService.findOne(movieId);
+    if (!movie.hlsManifestKey || !this.r2Service.isConfigured()) {
+      throw new NotFoundException('Phim không có stream hoặc R2 chưa cấu hình');
+    }
+    const dir = movie.hlsManifestKey.replace(/\/[^/]+$/, '');
+    const key = dir ? `${dir}/${pathSegment}` : pathSegment;
+    const obj = await this.r2Service.getObjectStream(key);
+    if (!obj) throw new NotFoundException('Không đọc được file từ R2');
+    res.setHeader('Content-Type', obj.contentType ?? 'application/octet-stream');
+    if (obj.contentLength != null) res.setHeader('Content-Length', String(obj.contentLength));
+    obj.stream.pipe(res);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Chi tiết phim (public)' })
+  @ApiOkResponse({ description: 'Chi tiết phim' })
+  findOne(@Param('id') id: string) {
+    return this.moviesService.findOne(id);
+  }
+
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tạo phim (chỉ admin)' })
+  @ApiCreatedResponse({ description: 'Phim đã tạo', type: Movie })
+  create(@Body() dto: CreateMovieDto) {
+    return this.moviesService.create(dto);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cập nhật phim (chỉ admin)' })
+  @ApiOkResponse({ description: 'Phim đã cập nhật', type: Movie })
+  update(@Param('id') id: string, @Body() dto: UpdateMovieDto) {
+    return this.moviesService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Xóa phim (chỉ admin)' })
+  remove(@Param('id') id: string) {
+    return this.moviesService.remove(id);
+  }
+}
