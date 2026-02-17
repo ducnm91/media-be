@@ -5,9 +5,12 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   ManyToOne,
+  ManyToMany,
   JoinColumn,
+  JoinTable,
 } from 'typeorm';
 import { Genre } from '../genres/genre.entity';
+import { Actor } from '../actors/actor.entity';
 
 @Entity('movies')
 export class Movie {
@@ -41,6 +44,14 @@ export class Movie {
 
   @Column({ type: 'int', default: 0, comment: 'Số lượt xem (tăng khi gọi POST /movies/:id/view)' })
   viewCount: number;
+
+  @ManyToMany(() => Actor, (actor) => actor.movies, { cascade: ['insert', 'update'], eager: false })
+  @JoinTable({
+    name: 'movie_actors',
+    joinColumn: { name: 'movieId', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'actorId', referencedColumnName: 'id' },
+  })
+  actors: Actor[];
 
   @Column('uuid')
   genreId: string;

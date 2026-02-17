@@ -106,6 +106,11 @@ export class MoviesController {
     required: false,
     description: 'Lọc phim có lượt xem <= (số nguyên). Có thể kết hợp với minRating.',
   })
+  @ApiQuery({
+    name: 'actorId',
+    required: false,
+    description: 'Lọc phim theo diễn viên (UUID của actor trong bảng actors).',
+  })
   @ApiOkResponse({
     description:
       'Trả về { items: Movie[], total, page, limit, totalPages }. Mỗi item có id, title, slug, description, posterUrl, trailerUrl, viewCount, genreId, genre, ...',
@@ -120,6 +125,7 @@ export class MoviesController {
     @Query('minRating') minRating?: string,
     @Query('minViewCount') minViewCount?: string,
     @Query('maxViewCount') maxViewCount?: string,
+    @Query('actorId') actorId?: string,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 10;
@@ -141,6 +147,7 @@ export class MoviesController {
       Number.isFinite(minRatingNum) ? minRatingNum : undefined,
       Number.isFinite(minViewCountNum) ? minViewCountNum : undefined,
       Number.isFinite(maxViewCountNum) ? maxViewCountNum : undefined,
+      actorId,
     );
   }
 

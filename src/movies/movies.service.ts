@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Movie } from './movie.entity';
 import { Genre } from '../genres/genre.entity';
+import { Actor } from '../actors/actor.entity';
 import { CreateMovieDto } from './dto/create-movie.dto';
 import { UpdateMovieDto } from './dto/update-movie.dto';
 
@@ -26,6 +27,8 @@ export class MoviesService {
     private readonly movieRepository: Repository<Movie>,
     @InjectRepository(Genre)
     private readonly genreRepository: Repository<Genre>,
+    @InjectRepository(Actor)
+    private readonly actorRepository: Repository<Actor>,
   ) {}
 
   async create(dto: CreateMovieDto): Promise<Movie> {
@@ -48,6 +51,10 @@ export class MoviesService {
       viewCount: dto.viewCount ?? 0,
       genreId: dto.genreId,
     });
+    if (dto.actorIds?.length) {
+      const actors = await this.actorRepository.findByIds(dto.actorIds);
+      movie.actors = actors;
+    }
     return this.movieRepository.save(movie);
   }
 
@@ -61,6 +68,7 @@ export class MoviesService {
     minRating?: number,
     minViewCount?: number,
     maxViewCount?: number,
+    actorId?: string,
   ): Promise<{ items: Movie[]; total: number; page: number; limit: number; totalPages: number }> {
     const safeLimit = Math.min(Math.max(1, limit), 50);
     const safePage = Math.max(1, page);
@@ -68,7 +76,9 @@ export class MoviesService {
 
     const qb = this.movieRepository
       .createQueryBuilder('movie')
-      .leftJoinAndSelect('movie.genre', 'genre');
+      .leftJoinAndSelect('movie.genre', 'genre')
+      .leftJoinAndSelect('movie.actors', 'actors')
+      .distinct(true);
 
     const needRatingJoin =
       sortBy === 'rating' || (minRating != null && minRating >= 1 && minRating <= 5);
@@ -96,6 +106,9 @@ export class MoviesService {
     if (maxViewCount != null && maxViewCount >= 0) {
       qb.andWhere('movie.viewCount <= :maxViewCount', { maxViewCount });
     }
+    if (actorId) {
+      qb.andWhere('actors.id = :actorId', { actorId });
+    }
 
     if (sortBy === 'viewCount') {
       qb.orderBy('movie.viewCount', orderDirection).addOrderBy('movie.id', 'ASC');
@@ -116,7 +129,7 @@ export class MoviesService {
   async findOne(id: string): Promise<Movie> {
     const movie = await this.movieRepository.findOne({
       where: { id },
-      relations: ['genre'],
+      relations: ['genre', 'actors'],
     });
     if (!movie) throw new NotFoundException('Phim không tồn tại');
     return movie;
@@ -151,6 +164,13 @@ export class MoviesService {
     if (dto.releaseYear !== undefined) movie.releaseYear = dto.releaseYear ?? null;
     if (dto.durationMinutes !== undefined) movie.durationMinutes = dto.durationMinutes ?? null;
     if (dto.viewCount !== undefined) movie.viewCount = Math.max(0, dto.viewCount);
+    if (dto.actorIds !== undefined) {
+      if (!dto.actorIds.length) {
+        movie.actors = [];
+      } else {
+        movie.actors = await this.actorRepository.findByIds(dto.actorIds);
+      }
+    }
     return this.movieRepository.save(movie);
   }
 

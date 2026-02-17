@@ -7,6 +7,7 @@ import { MoviesModule } from '../movies/movies.module';
 import { RatingsModule } from '../ratings/ratings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { WatchHistoryModule } from '../watch-history/watch-history.module';
+import { ActorsModule } from '../actors/actors.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { WatchHistoryModule } from '../watch-history/watch-history.module';
     UsersModule,
     GenresModule,
     MoviesModule,
+    ActorsModule,
     RatingsModule,
     CommentsModule,
     WatchHistoryModule,

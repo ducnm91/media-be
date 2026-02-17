@@ -8,6 +8,7 @@ import {
   Max,
   MinLength,
   MaxLength,
+  IsArray,
 } from 'class-validator';
 
 export class CreateMovieDto {
@@ -68,6 +69,16 @@ export class CreateMovieDto {
   @IsInt()
   @Min(0)
   viewCount?: number;
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID diễn viên tham gia phim',
+    type: [String],
+    example: ['uuid-actor-1', 'uuid-actor-2'],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  actorIds?: string[];
 
   @ApiProperty({ description: 'ID thể loại', required: true })
   @IsUUID()

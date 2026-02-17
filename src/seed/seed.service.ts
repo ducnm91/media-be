@@ -3,6 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { UsersService } from '../users/users.service';
 import { GenresService } from '../genres/genres.service';
 import { MoviesService } from '../movies/movies.service';
+import { ActorsService } from '../actors/actors.service';
 import { RatingsService } from '../ratings/ratings.service';
 import { CommentsService } from '../comments/comments.service';
 import { WatchHistoryService } from '../watch-history/watch-history.service';
@@ -15,6 +16,7 @@ export class SeedService {
     private readonly usersService: UsersService,
     private readonly genresService: GenresService,
     private readonly moviesService: MoviesService,
+    private readonly actorsService: ActorsService,
     private readonly ratingsService: RatingsService,
     private readonly commentsService: CommentsService,
     private readonly watchHistoryService: WatchHistoryService,
@@ -25,6 +27,8 @@ export class SeedService {
     await this.createTestUsers();
     await this.createTestGenres();
     await this.createTestMovies();
+    await this.createTestActors();
+    await this.createTestMovieActors();
     await this.createTestViewCounts();
     await this.createTestRatings();
     await this.createTestComments();
@@ -121,6 +125,55 @@ export class SeedService {
       }
     }
     console.log('  → Movies: đã tạo', created, 'phim, bỏ qua', skipped, '(slug trùng)');
+  }
+
+  private async createTestActors(): Promise<void> {
+    const actors = [
+      { name: 'Robert Downey Jr.', bio: 'Nam diễn viên nổi tiếng với vai Iron Man.' },
+      { name: 'Scarlett Johansson', bio: 'Nữ diễn viên Hollywood, nổi tiếng với vai Black Widow.' },
+      { name: 'Chris Evans', bio: 'Nam diễn viên thủ vai Captain America.' },
+      { name: 'Chris Hemsworth', bio: 'Nam diễn viên thủ vai Thor.' },
+      { name: 'Leonardo DiCaprio', bio: 'Nam diễn viên đoạt giải Oscar.' },
+      { name: 'Jennifer Lawrence', bio: 'Nữ diễn viên tài năng của Hollywood.' },
+    ];
+    for (const a of actors) {
+      try {
+        await this.actorsService.create({ name: a.name, bio: a.bio });
+        console.log('  → Actor:', a.name);
+      } catch (e) {
+        if (e instanceof ConflictException) {
+          console.log('  → Actor đã tồn tại:', a.name);
+        } else {
+          throw e;
+        }
+      }
+    }
+  }
+
+  private async createTestMovieActors(): Promise<void> {
+    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 200);
+    const actors = await this.actorsService.findAll();
+    if (!actors.length || !movies.length) {
+      console.log('  → Bỏ qua gán diễn viên (chưa đủ dữ liệu).');
+      return;
+    }
+    // Gán 2–4 diễn viên ngẫu nhiên cho mỗi phim để có dữ liệu demo
+    const actorIds = actors.map((a) => a.id);
+    let linked = 0;
+    for (let i = 0; i < movies.length; i++) {
+      const count = 2 + (i % 3); // 2–4 diễn viên mỗi phim
+      const start = i % actorIds.length;
+      const picked: string[] = [];
+      for (let j = 0; j < count; j++) {
+        const idx = (start + j) % actorIds.length;
+        if (!picked.includes(actorIds[idx])) {
+          picked.push(actorIds[idx]);
+        }
+      }
+      await this.moviesService.update(movies[i].id, { actorIds: picked });
+      linked += picked.length;
+    }
+    console.log('  → Movie actors: đã gán', linked, 'lượt diễn viên cho', movies.length, 'phim');
   }
 
   private async createTestViewCounts(): Promise<void> {

@@ -7,6 +7,7 @@ import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { GenresModule } from './genres/genres.module';
 import { MoviesModule } from './movies/movies.module';
+import { ActorsModule } from './actors/actors.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { CommentsModule } from './comments/comments.module';
 import { WatchHistoryModule } from './watch-history/watch-history.module';
@@ -31,6 +32,7 @@ import { R2Module } from './r2/r2.module';
     AuthModule,
     GenresModule,
     MoviesModule,
+    ActorsModule,
     RatingsModule,
     CommentsModule,
     WatchHistoryModule,
