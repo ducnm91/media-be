@@ -29,7 +29,7 @@ import { WatchHistoryService } from '../watch-history/watch-history.service';
 import { R2Service } from '../r2/r2.service';
 import { CreateMovieDto } from './dto/create-movie.dto';
 import { UpdateMovieDto } from './dto/update-movie.dto';
-import { Movie } from './movie.entity';
+import { Movie, MovieStatus } from './movie.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -50,6 +50,8 @@ export class MoviesController {
   ) {}
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Danh sách phim (public)',
     description: [
@@ -126,6 +128,7 @@ export class MoviesController {
     @Query('minViewCount') minViewCount?: string,
     @Query('maxViewCount') maxViewCount?: string,
     @Query('actorId') actorId?: string,
+    @CurrentUser() user?: User,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 10;
@@ -137,6 +140,7 @@ export class MoviesController {
     const minRatingNum = minRating != null ? parseInt(minRating, 10) : undefined;
     const minViewCountNum = minViewCount != null ? parseInt(minViewCount, 10) : undefined;
     const maxViewCountNum = maxViewCount != null ? parseInt(maxViewCount, 10) : undefined;
+    const includeInactive = user?.role === UserRole.ADMIN;
     return this.moviesService.findAll(
       genreId,
       q,
@@ -148,6 +152,7 @@ export class MoviesController {
       Number.isFinite(minViewCountNum) ? minViewCountNum : undefined,
       Number.isFinite(maxViewCountNum) ? maxViewCountNum : undefined,
       actorId,
+      includeInactive,
     );
   }
 
@@ -164,6 +169,9 @@ export class MoviesController {
   })
   async findOneFull(@Param('id') id: string, @CurrentUser() user?: User) {
     const movie = await this.moviesService.findOne(id);
+    if (movie.status === MovieStatus.INACTIVE && (!user || user.role !== UserRole.ADMIN)) {
+      throw new NotFoundException('Phim không tồn tại');
+    }
     const [ratingSummary, commentCount] = await Promise.all([
       this.ratingsService.getSummary(id),
       this.commentsService.countByMovie(id),

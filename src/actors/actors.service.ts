@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Actor } from './actor.entity';
+import { Actor, ActorStatus } from './actor.entity';
 import { CreateActorDto } from './dto/create-actor.dto';
 import { UpdateActorDto } from './dto/update-actor.dto';
 
@@ -22,8 +22,10 @@ export class ActorsService {
     return this.actorRepository.save(actor);
   }
 
-  async findAll(): Promise<Actor[]> {
+  async findAll(includeInactive = false): Promise<Actor[]> {
+    const where = includeInactive ? {} : { status: ActorStatus.ACTIVE };
     return this.actorRepository.find({
+      where,
       order: { name: 'ASC' },
     });
   }
@@ -44,12 +46,14 @@ export class ActorsService {
     if (dto.slug !== undefined) actor.slug = dto.slug?.trim() || null;
     if (dto.bio !== undefined) actor.bio = dto.bio?.trim() || null;
     if (dto.avatarUrl !== undefined) actor.avatarUrl = dto.avatarUrl?.trim() || null;
+    if (dto.status !== undefined) actor.status = dto.status;
     return this.actorRepository.save(actor);
   }
 
   async remove(id: string): Promise<void> {
     const actor = await this.actorRepository.findOne({ where: { id } });
     if (!actor) throw new NotFoundException('Diễn viên không tồn tại');
-    await this.actorRepository.remove(actor);
+    actor.status = ActorStatus.INACTIVE;
+    await this.actorRepository.save(actor);
   }
 }

@@ -8,6 +8,10 @@ import {
 } from 'typeorm';
 import { Movie } from '../movies/movie.entity';
 
+export enum ActorStatus {
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+}
 @Entity('actors')
 export class Actor {
   @PrimaryGeneratedColumn('uuid')
@@ -24,6 +28,9 @@ export class Actor {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   avatarUrl: string | null;
+
+  @Column({ type: 'enum', enum: ActorStatus, default: ActorStatus.ACTIVE })
+  status: ActorStatus;
 
   @ManyToMany(() => Movie, (movie) => movie.actors)
   movies: Movie[];

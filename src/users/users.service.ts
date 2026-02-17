@@ -62,6 +62,10 @@ export class UsersService {
       user.role = dto.role;
     }
 
+    if (dto.status !== undefined) {
+      user.status = dto.status;
+    }
+
     return this.userRepository.save(user);
   }
 }

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
-import { UserRole } from '../user.entity';
+import { UserRole, UserStatus } from '../user.entity';
 
 export class UpdateUserDto {
   @ApiPropertyOptional({ example: 'new@example.com', description: 'Email mới (tùy chọn)' })
@@ -22,4 +22,12 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEnum(UserRole, { message: 'Role phải là user hoặc admin' })
   role?: UserRole;
+
+  @ApiPropertyOptional({
+    enum: UserStatus,
+    description: 'Trạng thái: active | inactive (tùy chọn)',
+  })
+  @IsOptional()
+  @IsEnum(UserStatus)
+  status?: UserStatus;
 }

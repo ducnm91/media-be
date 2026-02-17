@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Movie } from './movie.entity';
+import { Movie, MovieStatus } from './movie.entity';
 import { Genre } from '../genres/genre.entity';
 import { Actor } from '../actors/actor.entity';
 import { CreateMovieDto } from './dto/create-movie.dto';
@@ -69,6 +69,7 @@ export class MoviesService {
     minViewCount?: number,
     maxViewCount?: number,
     actorId?: string,
+    includeInactive = false,
   ): Promise<{ items: Movie[]; total: number; page: number; limit: number; totalPages: number }> {
     const safeLimit = Math.min(Math.max(1, limit), 50);
     const safePage = Math.max(1, page);
@@ -79,6 +80,10 @@ export class MoviesService {
       .leftJoinAndSelect('movie.genre', 'genre')
       .leftJoinAndSelect('movie.actors', 'actors')
       .distinct(true);
+
+    if (!includeInactive) {
+      qb.andWhere('movie.status = :activeStatus', { activeStatus: MovieStatus.ACTIVE });
+    }
 
     const needRatingJoin =
       sortBy === 'rating' || (minRating != null && minRating >= 1 && minRating <= 5);
@@ -176,6 +181,7 @@ export class MoviesService {
 
   async remove(id: string): Promise<void> {
     const movie = await this.findOne(id);
-    await this.movieRepository.remove(movie);
+    movie.status = MovieStatus.INACTIVE;
+    await this.movieRepository.save(movie);
   }
 }

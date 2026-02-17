@@ -12,6 +12,11 @@ import {
 import { Genre } from '../genres/genre.entity';
 import { Actor } from '../actors/actor.entity';
 
+export enum MovieStatus {
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+}
+
 @Entity('movies')
 export class Movie {
   @PrimaryGeneratedColumn('uuid')
@@ -44,6 +49,9 @@ export class Movie {
 
   @Column({ type: 'int', default: 0, comment: 'Số lượt xem (tăng khi gọi POST /movies/:id/view)' })
   viewCount: number;
+
+  @Column({ type: 'enum', enum: MovieStatus, default: MovieStatus.ACTIVE })
+  status: MovieStatus;
 
   @ManyToMany(() => Actor, (actor) => actor.movies, { cascade: ['insert', 'update'], eager: false })
   @JoinTable({

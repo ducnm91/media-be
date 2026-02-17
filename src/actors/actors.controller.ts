@@ -13,7 +13,9 @@ import { Actor } from './actor.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { UserRole } from '../users/user.entity';
+import { User, UserRole } from '../users/user.entity';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @ApiTags('actors')
 @Controller('actors')
@@ -21,10 +23,13 @@ export class ActorsController {
   constructor(private readonly actorsService: ActorsService) {}
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Danh sách diễn viên (public)' })
   @ApiOkResponse({ description: 'Danh sách diễn viên', type: [Actor] })
-  findAll() {
-    return this.actorsService.findAll();
+  findAll(@CurrentUser() user?: User) {
+    const includeInactive = user?.role === UserRole.ADMIN;
+    return this.actorsService.findAll(includeInactive);
   }
 
   @Get(':id')
