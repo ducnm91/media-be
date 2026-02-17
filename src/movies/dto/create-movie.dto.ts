@@ -80,6 +80,16 @@ export class CreateMovieDto {
   @IsUUID(undefined, { each: true })
   actorIds?: string[];
 
+  @ApiPropertyOptional({
+    description: 'Danh sách ID tag gắn với phim',
+    type: [String],
+    example: ['uuid-tag-1', 'uuid-tag-2'],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  tagIds?: string[];
+
   @ApiProperty({ description: 'ID thể loại', required: true })
   @IsUUID()
   genreId: string;

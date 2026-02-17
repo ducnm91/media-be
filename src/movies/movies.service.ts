@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Movie, MovieStatus } from './movie.entity';
 import { Genre } from '../genres/genre.entity';
 import { Actor } from '../actors/actor.entity';
+import { Tag } from '../tags/tag.entity';
 import { CreateMovieDto } from './dto/create-movie.dto';
 import { UpdateMovieDto } from './dto/update-movie.dto';
 
@@ -29,6 +30,8 @@ export class MoviesService {
     private readonly genreRepository: Repository<Genre>,
     @InjectRepository(Actor)
     private readonly actorRepository: Repository<Actor>,
+    @InjectRepository(Tag)
+    private readonly tagRepository: Repository<Tag>,
   ) {}
 
   async create(dto: CreateMovieDto): Promise<Movie> {
@@ -54,6 +57,10 @@ export class MoviesService {
     if (dto.actorIds?.length) {
       const actors = await this.actorRepository.findByIds(dto.actorIds);
       movie.actors = actors;
+    }
+    if (dto.tagIds?.length) {
+      const tags = await this.tagRepository.findByIds(dto.tagIds);
+      movie.tags = tags;
     }
     return this.movieRepository.save(movie);
   }
@@ -174,6 +181,13 @@ export class MoviesService {
         movie.actors = [];
       } else {
         movie.actors = await this.actorRepository.findByIds(dto.actorIds);
+      }
+    }
+    if (dto.tagIds !== undefined) {
+      if (!dto.tagIds.length) {
+        movie.tags = [];
+      } else {
+        movie.tags = await this.tagRepository.findByIds(dto.tagIds);
       }
     }
     return this.movieRepository.save(movie);

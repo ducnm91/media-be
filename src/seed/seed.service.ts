@@ -5,6 +5,7 @@ import { GenresService } from '../genres/genres.service';
 import { MoviesService } from '../movies/movies.service';
 import { ActorsService } from '../actors/actors.service';
 import { RatingsService } from '../ratings/ratings.service';
+import { TagsService } from '../tags/tags.service';
 import { CommentsService } from '../comments/comments.service';
 import { WatchHistoryService } from '../watch-history/watch-history.service';
 import { UserRole } from '../users/user.entity';
@@ -18,6 +19,7 @@ export class SeedService {
     private readonly moviesService: MoviesService,
     private readonly actorsService: ActorsService,
     private readonly ratingsService: RatingsService,
+    private readonly tagsService: TagsService,
     private readonly commentsService: CommentsService,
     private readonly watchHistoryService: WatchHistoryService,
   ) {}
@@ -27,6 +29,8 @@ export class SeedService {
     await this.createTestUsers();
     await this.createTestGenres();
     await this.createTestMovies();
+    await this.createTestTags();
+    await this.createTestMovieTags();
     await this.createTestActors();
     await this.createTestMovieActors();
     await this.createTestViewCounts();
@@ -174,6 +178,54 @@ export class SeedService {
       linked += picked.length;
     }
     console.log('  → Movie actors: đã gán', linked, 'lượt diễn viên cho', movies.length, 'phim');
+  }
+
+  private async createTestTags(): Promise<void> {
+    const tags = [
+      { name: 'Hài hước', description: 'Nội dung vui nhộn, giải trí.' },
+      { name: 'Tình cảm', description: 'Chủ đề tình yêu, lãng mạn.' },
+      { name: 'Hành động', description: 'Nhiều cảnh hành động, kịch tính.' },
+      { name: 'Tâm lý', description: 'Đào sâu nội tâm nhân vật.' },
+      { name: 'Gia đình', description: 'Phù hợp xem cùng gia đình.' },
+      { name: 'Viễn tưởng', description: 'Khoa học viễn tưởng, thế giới giả tưởng.' },
+    ];
+    for (const t of tags) {
+      try {
+        await this.tagsService.create(t);
+        console.log('  → Tag:', t.name);
+      } catch (e) {
+        if (e instanceof ConflictException) {
+          console.log('  → Tag đã tồn tại:', t.name);
+        } else {
+          throw e;
+        }
+      }
+    }
+  }
+
+  private async createTestMovieTags(): Promise<void> {
+    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 200);
+    const tags = await this.tagsService.findAll();
+    if (!tags.length || !movies.length) {
+      console.log('  → Bỏ qua gán tag (chưa đủ dữ liệu).');
+      return;
+    }
+    const tagIds = tags.map((t) => t.id);
+    let linked = 0;
+    for (let i = 0; i < movies.length; i++) {
+      const count = 2 + (i % 3); // 2–4 tag mỗi phim
+      const start = (i * 2) % tagIds.length;
+      const picked: string[] = [];
+      for (let j = 0; j < count; j++) {
+        const idx = (start + j) % tagIds.length;
+        if (!picked.includes(tagIds[idx])) {
+          picked.push(tagIds[idx]);
+        }
+      }
+      await this.moviesService.update(movies[i].id, { tagIds: picked });
+      linked += picked.length;
+    }
+    console.log('  → Movie tags: đã gán', linked, 'lượt tag cho', movies.length, 'phim');
   }
 
   private async createTestViewCounts(): Promise<void> {

@@ -13,6 +13,7 @@ import { CommentsModule } from './comments/comments.module';
 import { WatchHistoryModule } from './watch-history/watch-history.module';
 import { SeedModule } from './seed/seed.module';
 import { R2Module } from './r2/r2.module';
+import { TagsModule } from './tags/tags.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { R2Module } from './r2/r2.module';
     RatingsModule,
     CommentsModule,
     WatchHistoryModule,
+    TagsModule,
     SeedModule,
   ],
   controllers: [AppController],

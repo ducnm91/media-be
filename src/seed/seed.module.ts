@@ -8,6 +8,7 @@ import { RatingsModule } from '../ratings/ratings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { WatchHistoryModule } from '../watch-history/watch-history.module';
 import { ActorsModule } from '../actors/actors.module';
+import { TagsModule } from '../tags/tags.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { ActorsModule } from '../actors/actors.module';
     RatingsModule,
     CommentsModule,
     WatchHistoryModule,
+    TagsModule,
   ],
   providers: [SeedService],
   exports: [SeedService],

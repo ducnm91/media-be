@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Genre } from '../genres/genre.entity';
 import { Actor } from '../actors/actor.entity';
+import { Tag } from '../tags/tag.entity';
 
 export enum MovieStatus {
   ACTIVE = 'active',
@@ -60,6 +61,14 @@ export class Movie {
     inverseJoinColumn: { name: 'actorId', referencedColumnName: 'id' },
   })
   actors: Actor[];
+
+  @ManyToMany(() => Tag, (tag) => tag.movies, { cascade: ['insert', 'update'], eager: false })
+  @JoinTable({
+    name: 'movie_tags',
+    joinColumn: { name: 'movieId', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'tagId', referencedColumnName: 'id' },
+  })
+  tags: Tag[];
 
   @Column('uuid')
   genreId: string;
