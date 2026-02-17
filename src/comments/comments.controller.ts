@@ -1,10 +1,21 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
@@ -19,10 +30,27 @@ export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
 
   @Get(':id/comments')
-  @ApiOperation({ summary: 'Danh sách bình luận của phim (public)' })
-  @ApiOkResponse({ description: 'Danh sách comment (có reply)' })
-  findByMovie(@Param('id') movieId: string) {
-    return this.commentsService.findByMovie(movieId);
+  @ApiOperation({
+    summary: 'Danh sách bình luận của phim',
+    description:
+      'Public. Trả về comment gốc (root) có kèm replies, có phân trang. Query: page (mặc định 1), limit (mặc định 10, tối đa 50). Ví dụ: GET /movies/abc-123/comments?page=1&limit=10.',
+  })
+  @ApiQuery({ name: 'page', required: false, description: 'Trang (mặc định 1)', example: '1' })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: 'Số comment root/trang (mặc định 10, tối đa 50)',
+    example: '10',
+  })
+  @ApiOkResponse({ description: 'items (comment root + replies), total, page, limit, totalPages' })
+  findByMovie(
+    @Param('id') movieId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const pageNum = page ? parseInt(page, 10) : 1;
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    return this.commentsService.findByMovie(movieId, pageNum, limitNum);
   }
 
   @Post(':id/comments')

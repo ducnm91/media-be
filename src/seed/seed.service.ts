@@ -25,6 +25,7 @@ export class SeedService {
     await this.createTestUsers();
     await this.createTestGenres();
     await this.createTestMovies();
+    await this.createTestViewCounts();
     await this.createTestRatings();
     await this.createTestComments();
     await this.createTestWatchHistory();
@@ -80,93 +81,143 @@ export class SeedService {
       console.log('  → Bỏ qua movies (chưa có genre).');
       return;
     }
-    const byName = (name: string) => genres.find((g) => g.name === name) ?? genres[0];
-
-    const movies = [
-      {
-        title: 'Avengers: Endgame',
-        genreId: byName('Hành động').id,
-        description: 'Avengers tập hợp lần cuối chống Thanos.',
-        releaseYear: 2019,
-        durationMinutes: 181,
-      },
-      {
-        title: 'Titanic',
-        genreId: byName('Tình cảm').id,
-        description: 'Chuyện tình trên chuyến tàu định mệnh.',
-        releaseYear: 1997,
-        durationMinutes: 194,
-      },
-      {
-        title: 'The Conjuring',
-        genreId: byName('Kinh dị').id,
-        description: 'Phim kinh dị dựa trên câu chuyện có thật.',
-        releaseYear: 2013,
-        durationMinutes: 112,
-      },
+    const totalMovies = 100;
+    const perGenre = Math.ceil(totalMovies / genres.length);
+    const descriptions: string[] = [
+      'Câu chuyện ly kỳ, đầy cảm xúc.',
+      'Tác phẩm điện ảnh đáng xem.',
+      'Hành trình phiêu lưu không thể bỏ lỡ.',
+      'Kịch bản hay, diễn xuất ấn tượng.',
+      'Bộ phim để lại nhiều suy ngẫm.',
     ];
-
-    for (const m of movies) {
-      try {
-        await this.moviesService.create(m);
-        console.log('  → Movie:', m.title);
-      } catch (e) {
-        if (e instanceof ConflictException) {
-          console.log('  → Movie đã tồn tại (slug):', m.title);
-        } else {
-          throw e;
+    let created = 0;
+    let skipped = 0;
+    for (let g = 0; g < genres.length; g++) {
+      const genre = genres[g];
+      for (let i = 0; i < perGenre; i++) {
+        const num = g * perGenre + i + 1;
+        const title = `Phim ${genre.name} ${i + 1}`;
+        const description = descriptions[num % descriptions.length];
+        const releaseYear = 1990 + (num % 35);
+        const durationMinutes = 90 + (num % 91);
+        try {
+          await this.moviesService.create({
+            title,
+            genreId: genre.id,
+            description,
+            releaseYear,
+            durationMinutes,
+          });
+          created++;
+          if (created <= 3 || created % 25 === 0)
+            console.log('  → Movie:', created, '/', totalMovies, title);
+        } catch (e) {
+          if (e instanceof ConflictException) {
+            skipped++;
+          } else {
+            throw e;
+          }
         }
       }
     }
+    console.log('  → Movies: đã tạo', created, 'phim, bỏ qua', skipped, '(slug trùng)');
+  }
+
+  private async createTestViewCounts(): Promise<void> {
+    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 150);
+    if (movies.length === 0) return;
+    for (let i = 0; i < movies.length; i++) {
+      const viewCount = 50 + ((i * 37) % 5000);
+      await this.moviesService.update(movies[i].id, { viewCount });
+    }
+    console.log('  → View counts: đã gán fake lượt xem cho', movies.length, 'phim');
   }
 
   private async createTestRatings(): Promise<void> {
     const admin = await this.usersService.findByEmail('admin@test.com');
     const user = await this.usersService.findByEmail('user@test.com');
-    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 100);
+    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 150);
     if (!admin || !user || movies.length === 0) {
       console.log('  → Bỏ qua ratings (chưa đủ user/phim).');
       return;
     }
-    const ratings: { movieIndex: number; userId: string; score: number }[] = [
-      { movieIndex: 0, userId: admin.id, score: 5 },
-      { movieIndex: 0, userId: user.id, score: 4 },
-      { movieIndex: 1, userId: admin.id, score: 4 },
-      { movieIndex: 1, userId: user.id, score: 5 },
-      { movieIndex: 2, userId: user.id, score: 3 },
-    ];
-    for (const r of ratings) {
-      const movie = movies[r.movieIndex];
-      if (!movie) continue;
-      await this.ratingsService.rate(movie.id, r.userId, r.score);
+    let count = 0;
+    for (let i = 0; i < movies.length; i++) {
+      const movie = movies[i];
+      const scoreAdmin = 1 + ((i * 7) % 5);
+      const scoreUser = 1 + ((i * 11 + 1) % 5);
+      try {
+        await this.ratingsService.rate(movie.id, admin.id, scoreAdmin);
+        count++;
+      } catch {
+        // đã có rating (upsert có thể không trả lỗi tùy impl)
+      }
+      try {
+        await this.ratingsService.rate(movie.id, user.id, scoreUser);
+        count++;
+      } catch {
+        // đã có rating
+      }
     }
-    console.log('  → Ratings:', ratings.length, 'đánh giá');
+    console.log('  → Ratings: đã tạo/cập nhật', count, 'đánh giá cho', movies.length, 'phim');
   }
 
   private async createTestComments(): Promise<void> {
     const admin = await this.usersService.findByEmail('admin@test.com');
     const user = await this.usersService.findByEmail('user@test.com');
-    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 100);
+    const { items: movies } = await this.moviesService.findAll(undefined, undefined, 1, 150);
     if (!admin || !user || movies.length === 0) {
       console.log('  → Bỏ qua comments (chưa đủ user/phim).');
       return;
     }
-    const [movie1, movie2] = movies;
-    if (movie1) {
-      const c1 = await this.commentsService.create(movie1.id, admin.id, {
-        content: 'Phim hay, đáng xem!',
-      });
-      await this.commentsService.create(movie1.id, user.id, {
-        content: 'Đồng ý, phần cuối rất cảm động.',
-        parentId: c1.id,
-      });
+    const contents: string[] = [
+      'Phim hay, đáng xem!',
+      'Nội dung ấn tượng.',
+      'Bộ phim để lại nhiều cảm xúc.',
+      'Đáng xem một lần.',
+      'Diễn xuất tốt.',
+      'Kịch bản hấp dẫn.',
+      'Bộ phim kinh điển.',
+      'Cảm xúc dâng trào.',
+      'Xem xong nhớ mãi.',
+      'Đạo diễn xử lý tốt.',
+      'Âm nhạc hay.',
+      'Kết thúc bất ngờ.',
+    ];
+    const replyContents: string[] = [
+      'Đồng ý với bạn.',
+      'Phần cuối rất cảm động.',
+      'Mình cũng thích phim này.',
+    ];
+    const users = [admin, user];
+    let count = 0;
+    for (let i = 0; i < movies.length; i++) {
+      const movie = movies[i];
+      const numRoots = 5 + (i % 11);
+      for (let j = 0; j < numRoots; j++) {
+        const author = users[(i + j) % 2];
+        const content = contents[(i + j) % contents.length];
+        try {
+          const c1 = await this.commentsService.create(movie.id, author.id, { content });
+          count++;
+          if (j % 3 === 0) {
+            const replier = users[(i + j + 1) % 2];
+            await this.commentsService.create(movie.id, replier.id, {
+              content: replyContents[(i + j) % replyContents.length],
+              parentId: c1.id,
+            });
+            count++;
+          }
+        } catch {
+          // bỏ qua lỗi
+        }
+      }
     }
-    if (movie2) {
-      await this.commentsService.create(movie2.id, user.id, {
-        content: 'Bộ phim kinh điển.',
-      });
-    }
-    console.log('  → Comments: đã tạo vài bình luận + reply');
+    console.log(
+      '  → Comments: đã tạo',
+      count,
+      'bình luận (nhiều root comment/phim để test phân trang)',
+    );
   }
 
   private async createTestWatchHistory(): Promise<void> {

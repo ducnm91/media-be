@@ -51,33 +51,106 @@ export class MoviesController {
 
   @Get()
   @ApiOperation({
-    summary: 'Danh sách phim (public). Pagination + tìm kiếm (q) + lọc thể loại (genreId)',
+    summary: 'Danh sách phim (public)',
+    description: [
+      'Trả về danh sách phim có phân trang, tìm kiếm, lọc thể loại, lọc theo điểm/lượt xem và sắp xếp.',
+      '',
+      '**Hướng dẫn:**',
+      '- Dùng `page` và `limit` để phân trang (mặc định page=1, limit=10, tối đa 50/trang).',
+      '- `genreId`: UUID thể loại, chỉ lấy phim thuộc thể loại đó.',
+      '- `q`: tìm trong title và description (không phân biệt hoa thường).',
+      '- `minRating`: chỉ phim có điểm trung bình >= giá trị (1–5).',
+      '- `minViewCount` / `maxViewCount`: lọc theo khoảng lượt xem.',
+      '- `sortBy`: createdAt (mặc định) | viewCount | rating. Kết hợp với `order`: asc hoặc desc.',
+      '',
+      '**Ví dụ:**',
+      '- `GET /movies?page=1&limit=12` — trang 1, 12 phim.',
+      '- `GET /movies?sortBy=viewCount&order=desc` — xem nhiều nhất trước.',
+      '- `GET /movies?minRating=4&sortBy=rating&order=desc` — từ 4 sao, sắp theo điểm cao.',
+    ].join('\n'),
   })
   @ApiQuery({ name: 'genreId', required: false, description: 'Lọc theo thể loại (UUID)' })
   @ApiQuery({ name: 'q', required: false, description: 'Tìm kiếm theo tên hoặc mô tả phim' })
-  @ApiQuery({ name: 'page', required: false, description: 'Trang (mặc định 1)' })
+  @ApiQuery({ name: 'page', required: false, description: 'Trang (mặc định 1)', example: '1' })
   @ApiQuery({
     name: 'limit',
     required: false,
     description: 'Số phần tử/trang (mặc định 10, tối đa 50)',
+    example: '12',
   })
-  @ApiOkResponse({ description: 'items, total, page, limit, totalPages' })
+  @ApiQuery({
+    name: 'sortBy',
+    required: false,
+    description: 'Sắp xếp theo: createdAt | viewCount | rating',
+    example: 'viewCount',
+  })
+  @ApiQuery({
+    name: 'order',
+    required: false,
+    description: 'Thứ tự: asc (thấp→cao) hoặc desc (cao→thấp)',
+    example: 'desc',
+  })
+  @ApiQuery({
+    name: 'minRating',
+    required: false,
+    description: 'Lọc phim có điểm trung bình >= (1–5). VD: 4 = từ 4 sao trở lên',
+    example: '4',
+  })
+  @ApiQuery({
+    name: 'minViewCount',
+    required: false,
+    description: 'Lọc phim có lượt xem >= (số nguyên). Có thể kết hợp với minRating.',
+  })
+  @ApiQuery({
+    name: 'maxViewCount',
+    required: false,
+    description: 'Lọc phim có lượt xem <= (số nguyên). Có thể kết hợp với minRating.',
+  })
+  @ApiOkResponse({
+    description:
+      'Trả về { items: Movie[], total, page, limit, totalPages }. Mỗi item có id, title, slug, description, posterUrl, trailerUrl, viewCount, genreId, genre, ...',
+  })
   findAll(
     @Query('genreId') genreId?: string,
     @Query('q') q?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('order') order?: string,
+    @Query('minRating') minRating?: string,
+    @Query('minViewCount') minViewCount?: string,
+    @Query('maxViewCount') maxViewCount?: string,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 10;
-    return this.moviesService.findAll(genreId, q, pageNum, limitNum);
+    const sortByVal = (sortBy === 'viewCount' || sortBy === 'rating' ? sortBy : 'createdAt') as
+      | 'createdAt'
+      | 'viewCount'
+      | 'rating';
+    const orderVal = (order === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc';
+    const minRatingNum = minRating != null ? parseInt(minRating, 10) : undefined;
+    const minViewCountNum = minViewCount != null ? parseInt(minViewCount, 10) : undefined;
+    const maxViewCountNum = maxViewCount != null ? parseInt(maxViewCount, 10) : undefined;
+    return this.moviesService.findAll(
+      genreId,
+      q,
+      pageNum,
+      limitNum,
+      sortByVal,
+      orderVal,
+      Number.isFinite(minRatingNum) ? minRatingNum : undefined,
+      Number.isFinite(minViewCountNum) ? minViewCountNum : undefined,
+      Number.isFinite(maxViewCountNum) ? maxViewCountNum : undefined,
+    );
   }
 
   @Get(':id/full')
   @UseGuards(OptionalJwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Chi tiết phim đầy đủ: rating, số comment; nếu đăng nhập thêm myRating, myProgress',
+    summary: 'Chi tiết phim đầy đủ',
+    description:
+      'Trả về phim kèm genre, ratingSummary (average, count), commentCount. Nếu gửi Bearer token: thêm myRating (điểm user đã chấm), myProgress (số giây đã xem). Token tùy chọn — không gửi vẫn 200, chỉ không có myRating/myProgress.',
   })
   @ApiOkResponse({
     description: 'Phim + genre + ratingSummary + commentCount + myRating? + myProgress?',
@@ -117,6 +190,17 @@ export class MoviesController {
     if (publicUrl) return { url: publicUrl };
     const base = this.config.get<string>('APP_URL') ?? `${req.protocol}://${req.get('host')}`;
     return { url: `${base.replace(/\/$/, '')}/movies/${id}/hls` };
+  }
+
+  @Post(':id/view')
+  @ApiOperation({
+    summary: 'Tăng lượt xem phim',
+    description:
+      'Cộng 1 vào lượt xem phim. Gọi khi user mở trang chi tiết hoặc bắt đầu phát (public, không cần token). Trả về { viewCount } — tổng lượt xem sau khi tăng. Ví dụ: POST /movies/abc-123/view.',
+  })
+  @ApiOkResponse({ description: '{ viewCount } — tổng lượt xem sau khi tăng' })
+  async incrementView(@Param('id') id: string) {
+    return this.moviesService.incrementViewCount(id);
   }
 
   @Get(':id/upload-url')

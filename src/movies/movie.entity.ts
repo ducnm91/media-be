@@ -39,6 +39,9 @@ export class Movie {
   @Column({ type: 'int', nullable: true, comment: 'Thời lượng (phút)' })
   durationMinutes: number | null;
 
+  @Column({ type: 'int', default: 0, comment: 'Số lượt xem (tăng khi gọi POST /movies/:id/view)' })
+  viewCount: number;
+
   @Column('uuid')
   genreId: string;
 

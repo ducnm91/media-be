@@ -28,16 +28,38 @@ export class CommentsService {
     return this.commentRepository.save(comment);
   }
 
-  async findByMovie(movieId: string): Promise<Record<string, unknown>[]> {
+  async findByMovie(
+    movieId: string,
+    page = 1,
+    limit = 10,
+  ): Promise<{
+    items: Record<string, unknown>[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
     const movie = await this.movieRepository.findOne({ where: { id: movieId } });
     if (!movie) throw new NotFoundException('Phim không tồn tại');
 
-    const comments = await this.commentRepository.find({
+    const safeLimit = Math.min(Math.max(1, limit), 50);
+    const safePage = Math.max(1, page);
+
+    const [items, total] = await this.commentRepository.findAndCount({
       where: { movieId, parentId: IsNull() },
       relations: ['user', 'replies', 'replies.user'],
       order: { createdAt: 'DESC' },
+      take: safeLimit,
+      skip: (safePage - 1) * safeLimit,
     });
-    return comments.map((c) => this.toResponse(c));
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    return {
+      items: items.map((c) => this.toResponse(c)),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages,
+    };
   }
 
   private toResponse(comment: Comment): Record<string, unknown> {

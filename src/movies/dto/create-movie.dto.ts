@@ -63,6 +63,12 @@ export class CreateMovieDto {
   @Max(9999)
   durationMinutes?: number;
 
+  @ApiPropertyOptional({ example: 1000, description: 'Số lượt xem (seed/admin)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  viewCount?: number;
+
   @ApiProperty({ description: 'ID thể loại', required: true })
   @IsUUID()
   genreId: string;

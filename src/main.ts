@@ -16,7 +16,15 @@ async function bootstrap() {
   // Tài liệu API cho frontend: mở http://localhost:3000/api
   const config = new DocumentBuilder()
     .setTitle('Media BE API')
-    .setDescription('API cho frontend tích hợp. Có thể thử request trực tiếp tại đây.')
+    .setDescription(
+      [
+        'API backend cho website xem phim. Frontend gọi theo base URL (vd: http://localhost:3000).',
+        '',
+        '**Auth:** Các route cần đăng nhập gửi header `Authorization: Bearer <access_token>` (lấy token từ POST /auth/login).',
+        '',
+        '**Tài liệu:** Mỗi endpoint có summary, mô tả tham số và ví dụ. Có thể thử request trực tiếp tại Swagger UI (/api).',
+      ].join('\n'),
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .build();

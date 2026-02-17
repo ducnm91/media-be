@@ -6,6 +6,9 @@ import { Genre } from '../genres/genre.entity';
 import { CreateMovieDto } from './dto/create-movie.dto';
 import { UpdateMovieDto } from './dto/update-movie.dto';
 
+export type MovieSortBy = 'createdAt' | 'viewCount' | 'rating';
+export type MovieOrder = 'asc' | 'desc';
+
 function toSlug(str: string): string {
   return str
     .toLowerCase()
@@ -42,6 +45,7 @@ export class MoviesService {
       hlsManifestKey: dto.hlsManifestKey?.trim() ?? null,
       releaseYear: dto.releaseYear ?? null,
       durationMinutes: dto.durationMinutes ?? null,
+      viewCount: dto.viewCount ?? 0,
       genreId: dto.genreId,
     });
     return this.movieRepository.save(movie);
@@ -52,11 +56,30 @@ export class MoviesService {
     q?: string,
     page = 1,
     limit = 10,
+    sortBy: MovieSortBy = 'createdAt',
+    order: MovieOrder = 'desc',
+    minRating?: number,
+    minViewCount?: number,
+    maxViewCount?: number,
   ): Promise<{ items: Movie[]; total: number; page: number; limit: number; totalPages: number }> {
+    const safeLimit = Math.min(Math.max(1, limit), 50);
+    const safePage = Math.max(1, page);
+    const orderDirection = order.toUpperCase() as 'ASC' | 'DESC';
+
     const qb = this.movieRepository
       .createQueryBuilder('movie')
-      .leftJoinAndSelect('movie.genre', 'genre')
-      .orderBy('movie.createdAt', 'DESC');
+      .leftJoinAndSelect('movie.genre', 'genre');
+
+    const needRatingJoin =
+      sortBy === 'rating' || (minRating != null && minRating >= 1 && minRating <= 5);
+    if (needRatingJoin) {
+      qb.leftJoin(
+        '(SELECT "movieId", AVG(score)::float as avg_rating FROM ratings GROUP BY "movieId")',
+        'rating_agg',
+        'rating_agg."movieId" = movie.id',
+      );
+    }
+
     if (genreId) {
       qb.andWhere('movie.genreId = :genreId', { genreId });
     }
@@ -64,8 +87,26 @@ export class MoviesService {
       const term = `%${q.trim()}%`;
       qb.andWhere('(movie.title ILIKE :term OR movie.description ILIKE :term)', { term });
     }
-    const safeLimit = Math.min(Math.max(1, limit), 50);
-    const safePage = Math.max(1, page);
+    if (minRating != null && minRating >= 1 && minRating <= 5) {
+      qb.andWhere('rating_agg.avg_rating >= :minRating', { minRating });
+    }
+    if (minViewCount != null && minViewCount >= 0) {
+      qb.andWhere('movie.viewCount >= :minViewCount', { minViewCount });
+    }
+    if (maxViewCount != null && maxViewCount >= 0) {
+      qb.andWhere('movie.viewCount <= :maxViewCount', { maxViewCount });
+    }
+
+    if (sortBy === 'viewCount') {
+      qb.orderBy('movie.viewCount', orderDirection).addOrderBy('movie.id', 'ASC');
+    } else if (sortBy === 'rating') {
+      qb.orderBy('rating_agg.avg_rating', orderDirection)
+        .addOrderBy('movie.viewCount', orderDirection)
+        .addOrderBy('movie.id', 'ASC');
+    } else {
+      qb.orderBy('movie.createdAt', orderDirection).addOrderBy('movie.id', 'ASC');
+    }
+
     qb.take(safeLimit).skip((safePage - 1) * safeLimit);
     const [items, total] = await qb.getManyAndCount();
     const totalPages = Math.ceil(total / safeLimit) || 1;
@@ -79,6 +120,13 @@ export class MoviesService {
     });
     if (!movie) throw new NotFoundException('Phim không tồn tại');
     return movie;
+  }
+
+  async incrementViewCount(id: string): Promise<{ viewCount: number }> {
+    const movie = await this.findOne(id);
+    movie.viewCount = (movie.viewCount ?? 0) + 1;
+    await this.movieRepository.save(movie);
+    return { viewCount: movie.viewCount };
   }
 
   async update(id: string, dto: UpdateMovieDto): Promise<Movie> {
@@ -102,6 +150,7 @@ export class MoviesService {
     if (dto.hlsManifestKey !== undefined) movie.hlsManifestKey = dto.hlsManifestKey?.trim() ?? null;
     if (dto.releaseYear !== undefined) movie.releaseYear = dto.releaseYear ?? null;
     if (dto.durationMinutes !== undefined) movie.durationMinutes = dto.durationMinutes ?? null;
+    if (dto.viewCount !== undefined) movie.viewCount = Math.max(0, dto.viewCount);
     return this.movieRepository.save(movie);
   }
 
