@@ -6,7 +6,10 @@ import { AuthService } from '../auth.service';
 
 export interface JwtPayload {
   sub: string;
-  email: string;
+  email?: string;
+  guest?: boolean;
+  purpose?: string;
+  movieId?: string;
 }
 
 @Injectable()
@@ -23,6 +26,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload) {
+    if (payload.purpose === 'playback' && payload.movieId) {
+      return { playback: true, movieId: payload.movieId, sub: payload.sub };
+    }
+    if (payload.guest === true) {
+      return { guestSessionId: payload.sub, guest: true, permissionCodes: [] as string[] };
+    }
     const user = await this.authService.validateUserById(payload.sub);
     if (!user) {
       throw new UnauthorizedException();

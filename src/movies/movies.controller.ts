@@ -12,6 +12,7 @@ import {
   Req,
   NotFoundException,
 } from '@nestjs/common';
+import { AuthService } from '../auth/auth.service';
 import type { Response, Request } from 'express';
 import {
   ApiTags,
@@ -37,6 +38,8 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/user.entity';
 import type { UserWithPermissions } from '../users/user.entity';
+import { PlaybackMovieGuard } from './guards/playback-movie.guard';
+import { PlaybackRateLimitGuard } from './guards/playback-rate-limit.guard';
 
 @ApiTags('movies')
 @Controller('movies')
@@ -48,6 +51,7 @@ export class MoviesController {
     private readonly watchHistoryService: WatchHistoryService,
     private readonly r2Service: R2Service,
     private readonly config: ConfigService,
+    private readonly authService: AuthService,
   ) {}
 
   @Get()
@@ -204,18 +208,38 @@ export class MoviesController {
   }
 
   @Get(':id/stream-url')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
-    summary:
-      'URL phát HLS cho HLS.js. Public nếu R2 public; nếu private thì trả URL proxy qua backend.',
+    summary: 'Lấy URL phát + playback token (bắt buộc token: user hoặc guest)',
+    description:
+      'Gửi Bearer token (đăng nhập hoặc guest từ POST /auth/guest-token). Trả về url và playback_token (hết hạn 5 phút). Dùng playback_token làm Bearer khi request HLS để chống share link. R2 private: url trỏ proxy backend; R2 public: url trỏ R2, vẫn trả playback_token nếu cần kiểm soát.',
   })
-  @ApiOkResponse({ description: '{ url: string } — đưa url vào HLS.js' })
-  async getStreamUrl(@Param('id') id: string, @Req() req: Request) {
+  @ApiOkResponse({
+    description: '{ url, playback_token?, expires_in? }. R2 private có playback_token (5 phút).',
+  })
+  async getStreamUrl(
+    @Param('id') id: string,
+    @Req() req: Request & { user?: { id?: string; guestSessionId?: string } },
+    @CurrentUser() user?: { id?: string; guestSessionId?: string },
+  ) {
     const movie = await this.moviesService.findOne(id);
+    if (movie.status === MovieStatus.INACTIVE) throw new NotFoundException('Phim không tồn tại');
     if (!movie.hlsManifestKey) throw new NotFoundException('Phim chưa có stream HLS');
     const publicUrl = this.r2Service.getPublicUrl(movie.hlsManifestKey);
-    if (publicUrl) return { url: publicUrl };
     const base = this.config.get<string>('APP_URL') ?? `${req.protocol}://${req.get('host')}`;
-    return { url: `${base.replace(/\/$/, '')}/movies/${id}/hls` };
+    const sessionId = user?.id ?? user?.guestSessionId;
+    if (publicUrl) {
+      if (sessionId) {
+        const { playback_token, expires_in } = this.authService.issuePlaybackToken(id, sessionId);
+        return { url: publicUrl, playback_token, expires_in };
+      }
+      return { url: publicUrl };
+    }
+    if (!sessionId) throw new NotFoundException('Cần token để lấy link phát');
+    const { playback_token, expires_in } = this.authService.issuePlaybackToken(id, sessionId);
+    const proxyUrl = `${base.replace(/\/$/, '')}/movies/${id}/hls`;
+    return { url: proxyUrl, playback_token, expires_in };
   }
 
   @Post(':id/view')
@@ -266,25 +290,31 @@ export class MoviesController {
   }
 
   @Get(':id/hls')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PlaybackMovieGuard, PlaybackRateLimitGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Proxy manifest HLS từ R2 (cần đăng nhập)' })
+  @ApiOperation({
+    summary: 'Proxy manifest HLS từ R2',
+    description:
+      'Bearer = playback_token hoặc user/guest token. Có rate limit theo playback token (20 req/s) để chặn tải hàng loạt.',
+  })
   async streamHlsManifest(@Param('id') id: string, @Res() res: Response) {
     const movie = await this.moviesService.findOne(id);
+    if (movie.status === MovieStatus.INACTIVE) throw new NotFoundException('Phim không tồn tại');
     if (!movie.hlsManifestKey || !this.r2Service.isConfigured()) {
       throw new NotFoundException('Phim không có stream hoặc R2 chưa cấu hình');
     }
     const obj = await this.r2Service.getObjectStream(movie.hlsManifestKey);
     if (!obj) throw new NotFoundException('Không đọc được manifest từ R2');
+    this.setNoCacheHeaders(res);
     res.setHeader('Content-Type', obj.contentType ?? 'application/vnd.apple.mpegurl');
     if (obj.contentLength != null) res.setHeader('Content-Length', String(obj.contentLength));
     obj.stream.pipe(res);
   }
 
   @Get(':id/hls/:subdir/:file')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PlaybackMovieGuard, PlaybackRateLimitGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Proxy segment HLS (thư mục con, vd 720p/segment0.ts)' })
+  @ApiOperation({ summary: 'Proxy segment HLS (thư mục con)' })
   async streamHlsSegmentSubdir(
     @Param('id') id: string,
     @Param('subdir') subdir: string,
@@ -295,7 +325,7 @@ export class MoviesController {
   }
 
   @Get(':id/hls/:file')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PlaybackMovieGuard, PlaybackRateLimitGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Proxy segment HLS (cùng thư mục manifest)' })
   async streamHlsSegment(
@@ -306,8 +336,16 @@ export class MoviesController {
     await this.streamHlsFile(id, file, res);
   }
 
+  private setNoCacheHeaders(res: Response): void {
+    res.setHeader('Cache-Control', 'no-store, no-cache, private, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+  }
+
   private async streamHlsFile(movieId: string, pathSegment: string, res: Response): Promise<void> {
     const movie = await this.moviesService.findOne(movieId);
+    if (movie.status === MovieStatus.INACTIVE) throw new NotFoundException('Phim không tồn tại');
     if (!movie.hlsManifestKey || !this.r2Service.isConfigured()) {
       throw new NotFoundException('Phim không có stream hoặc R2 chưa cấu hình');
     }
@@ -315,6 +353,7 @@ export class MoviesController {
     const key = dir ? `${dir}/${pathSegment}` : pathSegment;
     const obj = await this.r2Service.getObjectStream(key);
     if (!obj) throw new NotFoundException('Không đọc được file từ R2');
+    this.setNoCacheHeaders(res);
     res.setHeader('Content-Type', obj.contentType ?? 'application/octet-stream');
     if (obj.contentLength != null) res.setHeader('Content-Length', String(obj.contentLength));
     obj.stream.pipe(res);

@@ -43,6 +43,20 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  @Post('guest-token')
+  @ApiOperation({
+    summary: 'Lấy token khách (không cần đăng nhập)',
+    description:
+      'Trả về access_token dùng cho xem phim / stream. Token hết hạn sau 7 ngày. Frontend gọi khi user chưa đăng nhập, lưu token và gửi kèm khi gọi stream-url hoặc load HLS. Giúp kiểm soát truy cập, chống share link, theo dõi phiên mà không bắt đăng nhập.',
+  })
+  @ApiOkResponse({
+    description: '{ access_token, expires_in } (giây)',
+    schema: { properties: { access_token: { type: 'string' }, expires_in: { type: 'number' } } },
+  })
+  guestToken() {
+    return this.authService.issueGuestToken();
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -51,15 +65,23 @@ export class AuthController {
     description:
       'Cần gửi header Authorization: Bearer <token>. Trả về id, email, role của user đang đăng nhập.',
   })
-  @ApiOkResponse({ description: 'Thông tin user', type: UserMeResponseDto })
-  me(@CurrentUser() user: User & { role?: { name: string }; permissionCodes?: string[] }) {
-    const role = user.role as { name: string } | undefined;
+  @ApiOkResponse({ description: 'Thông tin user hoặc guest', type: UserMeResponseDto })
+  me(
+    @CurrentUser()
+    user:
+      | (User & { role?: { name: string }; permissionCodes?: string[] })
+      | { guest: true; guestSessionId: string; permissionCodes: string[] },
+  ) {
+    if ('guest' in user && user.guest) {
+      return { guest: true, guestSessionId: user.guestSessionId, permissionCodes: [] };
+    }
+    const role = (user as User).role as { name: string } | undefined;
     return {
-      id: user.id,
-      email: user.email,
-      roleId: user.roleId,
+      id: (user as User).id,
+      email: (user as User).email,
+      roleId: (user as User).roleId,
       roleName: role?.name ?? null,
-      permissionCodes: user.permissionCodes ?? [],
+      permissionCodes: (user as User & { permissionCodes?: string[] }).permissionCodes ?? [],
     };
   }
 

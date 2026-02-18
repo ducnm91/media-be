@@ -7,6 +7,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { User, UserStatus } from '../users/user.entity';
 import { RegisterDto } from './dto/register.dto';
@@ -64,6 +65,27 @@ export class AuthService {
       where: { id: userId },
       relations: ['role', 'role.permissions'],
     });
+  }
+
+  /** Cấp token cho khách (không đăng nhập). Dùng để xem phim / rate limit / analytics mà không cần tài khoản. */
+  issueGuestToken(): { access_token: string; expires_in: number } {
+    const guestSessionId = randomUUID();
+    const expiresIn = 7 * 24 * 60 * 60; // 7 ngày (giây)
+    const token = this.jwtService.sign({ sub: guestSessionId, guest: true }, { expiresIn });
+    return { access_token: token, expires_in: expiresIn };
+  }
+
+  /** Token phát phim ngắn hạn (5 phút), bind với movieId + session. Chống share link: share token hết hạn nhanh. */
+  issuePlaybackToken(
+    movieId: string,
+    sessionId: string,
+  ): { playback_token: string; expires_in: number } {
+    const expiresIn = 5 * 60; // 5 phút
+    const token = this.jwtService.sign(
+      { purpose: 'playback', movieId, sub: sessionId },
+      { expiresIn },
+    );
+    return { playback_token: token, expires_in: expiresIn };
   }
 
   private loginPayload(user: User) {
