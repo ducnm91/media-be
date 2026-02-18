@@ -15,6 +15,9 @@ import { SeedModule } from './seed/seed.module';
 import { R2Module } from './r2/r2.module';
 import { TagsModule } from './tags/tags.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { PermissionsModule } from './permissions/permissions.module';
+import { RolesModule } from './roles/roles.module';
+import { BootstrapModule } from './bootstrap/bootstrap.module';
 
 @Module({
   imports: [
@@ -39,6 +42,9 @@ import { DashboardModule } from './dashboard/dashboard.module';
     CommentsModule,
     WatchHistoryModule,
     TagsModule,
+    PermissionsModule,
+    RolesModule,
+    BootstrapModule,
     DashboardModule,
     SeedModule,
   ],

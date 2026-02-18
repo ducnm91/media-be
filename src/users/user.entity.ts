@@ -4,16 +4,10 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
-
-export enum UserRole {
-  SUPER_ADMIN = 'super_admin',
-  ADMIN = 'admin',
-  MANAGER = 'manager',
-  MODERATOR = 'moderator',
-  EDITOR = 'editor',
-  USER = 'user',
-}
+import { Role } from '../roles/role.entity';
 
 export enum UserStatus {
   ACTIVE = 'active',
@@ -31,8 +25,13 @@ export class User {
   @Column()
   password: string;
 
-  @Column({ type: 'enum', enum: UserRole, default: UserRole.USER })
-  role: UserRole;
+  /** Nullable để sync được khi đã có user cũ (chưa có roleId). User mới đăng ký luôn có roleId. */
+  @Column('uuid', { nullable: true })
+  roleId: string | null;
+
+  @ManyToOne(() => Role, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'roleId' })
+  role: Role | null;
 
   @Column({ type: 'enum', enum: UserStatus, default: UserStatus.ACTIVE })
   status: UserStatus;
@@ -43,3 +42,6 @@ export class User {
   @UpdateDateColumn()
   updatedAt: Date;
 }
+
+/** User từ JWT request, có thêm permissionCodes do JwtStrategy gắn vào */
+export type UserWithPermissions = User & { permissionCodes?: string[] };

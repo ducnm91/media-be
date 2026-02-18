@@ -1,4 +1,9 @@
-import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  UnauthorizedException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,6 +11,7 @@ import * as bcrypt from 'bcrypt';
 import { User, UserStatus } from '../users/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { RolesService } from '../roles/roles.service';
 
 @Injectable()
 export class AuthService {
@@ -13,6 +19,7 @@ export class AuthService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly jwtService: JwtService,
+    private readonly rolesService: RolesService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -20,13 +27,24 @@ export class AuthService {
     if (existing) {
       throw new ConflictException('Email đã được sử dụng');
     }
+    const userCount = await this.userRepository.count();
+    const isFirstUser = userCount === 0;
+    const roleName = isFirstUser ? 'admin' : 'user';
+    const role = await this.rolesService.findByName(roleName);
+    if (!role) {
+      throw new InternalServerErrorException(
+        `Vui lòng chạy seed hoặc khởi động lại app để tạo role "${roleName}"`,
+      );
+    }
     const hashedPassword = await bcrypt.hash(dto.password, 10);
     const user = this.userRepository.create({
       email: dto.email,
       password: hashedPassword,
+      roleId: role.id,
     });
-    await this.userRepository.save(user);
-    return this.loginPayload(user);
+    const saved = await this.userRepository.save(user);
+    const withRole = await this.validateUserById(saved.id);
+    return this.loginPayload(withRole!);
   }
 
   async login(dto: LoginDto) {
@@ -37,21 +55,32 @@ export class AuthService {
     if (user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Tài khoản đã bị vô hiệu hóa');
     }
-    return this.loginPayload(user);
+    const withRole = await this.validateUserById(user.id);
+    return this.loginPayload(withRole!);
   }
 
   async validateUserById(userId: string): Promise<User | null> {
-    return this.userRepository.findOne({ where: { id: userId } });
+    return this.userRepository.findOne({
+      where: { id: userId },
+      relations: ['role', 'role.permissions'],
+    });
   }
 
   private loginPayload(user: User) {
     const payload = { sub: user.id, email: user.email };
+    const role = user.role as { id: string; name: string } | undefined;
+    const permissionCodes =
+      role && (user.role as { permissions?: { code: string }[] }).permissions
+        ? (user.role as { permissions: { code: string }[] }).permissions.map((p) => p.code)
+        : [];
     return {
       access_token: this.jwtService.sign(payload),
       user: {
         id: user.id,
         email: user.email,
-        role: user.role,
+        roleId: user.roleId,
+        roleName: role?.name ?? null,
+        permissionCodes,
       },
     };
   }

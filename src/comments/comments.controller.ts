@@ -22,7 +22,8 @@ import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { User, UserRole } from '../users/user.entity';
+import { User } from '../users/user.entity';
+import type { UserWithPermissions } from '../users/user.entity';
 
 @ApiTags('comments')
 @Controller('movies')
@@ -79,7 +80,11 @@ export class CommentsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa bình luận (chủ comment hoặc admin)' })
-  remove(@Param('commentId') commentId: string, @CurrentUser() user: User) {
-    return this.commentsService.remove(commentId, user.id, user.role === UserRole.ADMIN);
+  remove(@Param('commentId') commentId: string, @CurrentUser() user: UserWithPermissions) {
+    return this.commentsService.remove(
+      commentId,
+      user.id,
+      user.permissionCodes?.includes('comments:delete') ?? false,
+    );
   }
 }

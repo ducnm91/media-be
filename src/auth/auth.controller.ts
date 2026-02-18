@@ -11,10 +11,10 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthResponseDto, UserMeResponseDto } from './dto/auth-response.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { RolesGuard } from './guards/roles.guard';
+import { PermissionsGuard } from './guards/permissions.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { Roles } from './decorators/roles.decorator';
-import { User, UserRole } from '../users/user.entity';
+import { RequirePermissions } from './decorators/require-permissions.decorator';
+import { User } from '../users/user.entity';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -52,15 +52,22 @@ export class AuthController {
       'Cần gửi header Authorization: Bearer <token>. Trả về id, email, role của user đang đăng nhập.',
   })
   @ApiOkResponse({ description: 'Thông tin user', type: UserMeResponseDto })
-  me(@CurrentUser() user: User) {
-    return { id: user.id, email: user.email, role: user.role };
+  me(@CurrentUser() user: User & { role?: { name: string }; permissionCodes?: string[] }) {
+    const role = user.role as { name: string } | undefined;
+    return {
+      id: user.id,
+      email: user.email,
+      roleId: user.roleId,
+      roleName: role?.name ?? null,
+      permissionCodes: user.permissionCodes ?? [],
+    };
   }
 
   @Get('admin-only')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('users:read')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Chỉ admin (ví dụ RolesGuard)' })
+  @ApiOperation({ summary: 'Ví dụ route yêu cầu quyền users:read' })
   adminOnly(@CurrentUser() user: User) {
     return { message: 'Chỉ admin mới thấy được.', user: user.email };
   }

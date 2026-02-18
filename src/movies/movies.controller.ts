@@ -32,10 +32,11 @@ import { UpdateMovieDto } from './dto/update-movie.dto';
 import { Movie, MovieStatus } from './movie.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { User, UserRole } from '../users/user.entity';
+import { User } from '../users/user.entity';
+import type { UserWithPermissions } from '../users/user.entity';
 
 @ApiTags('movies')
 @Controller('movies')
@@ -134,7 +135,7 @@ export class MoviesController {
     @Query('maxViewCount') maxViewCount?: string,
     @Query('actorId') actorId?: string,
     @Query('tagId') tagId?: string,
-    @CurrentUser() user?: User,
+    @CurrentUser() user?: UserWithPermissions,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 10;
@@ -146,7 +147,7 @@ export class MoviesController {
     const minRatingNum = minRating != null ? parseInt(minRating, 10) : undefined;
     const minViewCountNum = minViewCount != null ? parseInt(minViewCount, 10) : undefined;
     const maxViewCountNum = maxViewCount != null ? parseInt(maxViewCount, 10) : undefined;
-    const includeInactive = user?.role === UserRole.ADMIN;
+    const includeInactive = user?.permissionCodes?.includes('movies:read_inactive') ?? false;
     return this.moviesService.findAll(
       genreId,
       q,
@@ -174,9 +175,12 @@ export class MoviesController {
   @ApiOkResponse({
     description: 'Phim + genre + ratingSummary + commentCount + myRating? + myProgress?',
   })
-  async findOneFull(@Param('id') id: string, @CurrentUser() user?: User) {
+  async findOneFull(@Param('id') id: string, @CurrentUser() user?: UserWithPermissions) {
     const movie = await this.moviesService.findOne(id);
-    if (movie.status === MovieStatus.INACTIVE && (!user || user.role !== UserRole.ADMIN)) {
+    if (
+      movie.status === MovieStatus.INACTIVE &&
+      (!user || !user.permissionCodes?.includes('movies:read_inactive'))
+    ) {
       throw new NotFoundException('Phim không tồn tại');
     }
     const [ratingSummary, commentCount] = await Promise.all([
@@ -226,10 +230,10 @@ export class MoviesController {
   }
 
   @Get(':id/upload-url')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('movies:create')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Lấy presigned URL để upload file lên R2 (chỉ admin)' })
+  @ApiOperation({ summary: 'Lấy presigned URL để upload file lên R2' })
   @ApiQuery({
     name: 'filename',
     required: true,
@@ -324,30 +328,30 @@ export class MoviesController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('movies:create')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tạo phim (chỉ admin)' })
+  @ApiOperation({ summary: 'Tạo phim' })
   @ApiCreatedResponse({ description: 'Phim đã tạo', type: Movie })
   create(@Body() dto: CreateMovieDto) {
     return this.moviesService.create(dto);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('movies:update')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cập nhật phim (chỉ admin)' })
+  @ApiOperation({ summary: 'Cập nhật phim' })
   @ApiOkResponse({ description: 'Phim đã cập nhật', type: Movie })
   update(@Param('id') id: string, @Body() dto: UpdateMovieDto) {
     return this.moviesService.update(id, dto);
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('movies:delete')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Xóa phim (chỉ admin)' })
+  @ApiOperation({ summary: 'Xóa phim (soft delete)' })
   remove(@Param('id') id: string) {
     return this.moviesService.remove(id);
   }

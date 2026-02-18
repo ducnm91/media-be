@@ -1,6 +1,8 @@
 import { Injectable, ConflictException } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import { UsersService } from '../users/users.service';
+import { PermissionsService } from '../permissions/permissions.service';
+import { RolesService } from '../roles/roles.service';
 import { GenresService } from '../genres/genres.service';
 import { MoviesService } from '../movies/movies.service';
 import { ActorsService } from '../actors/actors.service';
@@ -8,13 +10,32 @@ import { RatingsService } from '../ratings/ratings.service';
 import { TagsService } from '../tags/tags.service';
 import { CommentsService } from '../comments/comments.service';
 import { WatchHistoryService } from '../watch-history/watch-history.service';
-import { UserRole } from '../users/user.entity';
+
+const PERMISSION_CODES = [
+  'movies:create',
+  'movies:update',
+  'movies:delete',
+  'movies:read_inactive',
+  'users:read',
+  'users:write',
+  'dashboard:read',
+  'tags:write',
+  'genres:write',
+  'actors:write',
+  'actors:read_inactive',
+  'comments:delete',
+  'roles:read',
+  'roles:write',
+  'permissions:read',
+] as const;
 
 @Injectable()
 export class SeedService {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly permissionsService: PermissionsService,
+    private readonly rolesService: RolesService,
     private readonly genresService: GenresService,
     private readonly moviesService: MoviesService,
     private readonly actorsService: ActorsService,
@@ -26,6 +47,8 @@ export class SeedService {
 
   async run(): Promise<void> {
     console.log('🌱 Bắt đầu seed data test...');
+    await this.createTestPermissions();
+    await this.createTestRoles();
     await this.createTestUsers();
     await this.createTestGenres();
     await this.createTestMovies();
@@ -40,16 +63,64 @@ export class SeedService {
     console.log('✅ Seed hoàn tất.');
   }
 
+  private async createTestPermissions(): Promise<void> {
+    for (const code of PERMISSION_CODES) {
+      try {
+        const existing = await this.permissionsService.findByCode(code);
+        if (!existing) {
+          await this.permissionsService.create({ code, name: code });
+          console.log('  → Permission:', code);
+        }
+      } catch (e) {
+        if (e instanceof ConflictException) {
+          console.log('  → Permission đã tồn tại:', code);
+        } else {
+          throw e;
+        }
+      }
+    }
+  }
+
+  private async createTestRoles(): Promise<void> {
+    const permissions = await this.permissionsService.findAll();
+    const permissionIds = permissions.map((p) => p.id);
+
+    const adminRole = await this.rolesService.findByName('admin');
+    if (!adminRole) {
+      await this.rolesService.create({
+        name: 'admin',
+        description: 'Quản trị viên, có đầy đủ quyền',
+        permissionIds,
+      });
+      console.log('  → Role: admin (toàn bộ permissions)');
+    }
+
+    const userRole = await this.rolesService.findByName('user');
+    if (!userRole) {
+      await this.rolesService.create({
+        name: 'user',
+        description: 'Người dùng thường',
+        permissionIds: [],
+      });
+      console.log('  → Role: user (không permission)');
+    }
+  }
+
   private async createTestUsers(): Promise<void> {
+    const adminRole = await this.rolesService.findByName('admin');
+    if (!adminRole) {
+      console.log('  → Bỏ qua users (chưa có role admin).');
+      return;
+    }
     const users = [
-      { email: 'admin@test.com', password: 'password123', role: UserRole.ADMIN },
-      { email: 'user@test.com', password: 'password123', role: UserRole.USER },
+      { email: 'admin@test.com', password: 'password123', isAdmin: true },
+      { email: 'user@test.com', password: 'password123', isAdmin: false },
     ];
     for (const u of users) {
       try {
         const res = await this.authService.register({ email: u.email, password: u.password });
-        if (u.role === UserRole.ADMIN) {
-          await this.usersService.updateRole(res.user.id, UserRole.ADMIN);
+        if (u.isAdmin) {
+          await this.usersService.updateRoleId(res.user.id, adminRole.id);
         }
         console.log('  → User:', u.email);
       } catch (e) {

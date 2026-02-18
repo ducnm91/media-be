@@ -27,6 +27,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (!user) {
       throw new UnauthorizedException();
     }
-    return user;
+    const permissions =
+      (user.role as { permissions?: { code: string }[] } | undefined)?.permissions ?? [];
+    const permissionCodes = permissions.map((p) => p.code);
+    return { ...user, permissionCodes };
   }
 }

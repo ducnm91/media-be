@@ -3,14 +3,13 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse, ApiQuery } from '@
 import { DashboardService, DashboardStatsDto } from './dashboard.service';
 import { CommentsService } from '../comments/comments.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { UserRole } from '../users/user.entity';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 @ApiTags('dashboard')
 @Controller('dashboard')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequirePermissions('dashboard:read')
 @ApiBearerAuth()
 export class DashboardController {
   constructor(

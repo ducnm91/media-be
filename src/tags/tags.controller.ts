@@ -11,9 +11,8 @@ import { CreateTagDto } from './dto/create-tag.dto';
 import { UpdateTagDto } from './dto/update-tag.dto';
 import { Tag } from './tag.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { UserRole } from '../users/user.entity';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 @ApiTags('tags')
 @Controller('tags')
@@ -35,30 +34,30 @@ export class TagsController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('tags:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tạo tag (chỉ admin)' })
+  @ApiOperation({ summary: 'Tạo tag' })
   @ApiCreatedResponse({ description: 'Tag đã tạo', type: Tag })
   create(@Body() dto: CreateTagDto) {
     return this.tagsService.create(dto);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('tags:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cập nhật tag (chỉ admin)' })
+  @ApiOperation({ summary: 'Cập nhật tag' })
   @ApiOkResponse({ description: 'Tag đã cập nhật', type: Tag })
   update(@Param('id') id: string, @Body() dto: UpdateTagDto) {
     return this.tagsService.update(id, dto);
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('tags:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Xóa tag (chỉ admin)' })
+  @ApiOperation({ summary: 'Xóa tag' })
   remove(@Param('id') id: string) {
     return this.tagsService.remove(id);
   }

@@ -2,19 +2,19 @@ import { Controller, Get, Patch, Put, Param, Body, Query, UseGuards } from '@nes
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { UpdateRoleDto } from './dto/update-role.dto';
+import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { UserResponseDto } from './dto/user-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { UserRole, UserStatus } from './user.entity';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { UserStatus } from './user.entity';
 import { User } from './user.entity';
 
 @ApiTags('users')
 @ApiBearerAuth()
 @Controller('users')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequirePermissions('users:read')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
@@ -31,7 +31,7 @@ export class UsersController {
     description: 'Số phần tử/trang (mặc định 10, tối đa 50)',
     example: '10',
   })
-  @ApiQuery({ name: 'role', required: false, enum: UserRole, description: 'Lọc theo role' })
+  @ApiQuery({ name: 'roleId', required: false, description: 'Lọc theo role (UUID)' })
   @ApiQuery({
     name: 'status',
     required: false,
@@ -42,7 +42,7 @@ export class UsersController {
   async list(
     @Query('page') page?: string,
     @Query('limit') limit?: string,
-    @Query('role') role?: UserRole,
+    @Query('roleId') roleId?: string,
     @Query('status') status?: UserStatus,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
@@ -56,7 +56,7 @@ export class UsersController {
     } = await this.usersService.findAll(
       Number.isFinite(pageNum) ? pageNum : 1,
       Number.isFinite(limitNum) ? limitNum : 10,
-      role,
+      roleId,
       status,
     );
     return {
@@ -77,15 +77,17 @@ export class UsersController {
   }
 
   @Patch(':id/role')
-  @ApiOperation({ summary: 'Chỉ cập nhật role (chỉ admin)' })
+  @RequirePermissions('users:write')
+  @ApiOperation({ summary: 'Chỉ cập nhật role của user' })
   @ApiOkResponse({ description: 'User sau khi cập nhật', type: UserResponseDto })
-  async updateRole(@Param('id') id: string, @Body() dto: UpdateRoleDto) {
-    const user = await this.usersService.updateRole(id, dto.role);
+  async updateRole(@Param('id') id: string, @Body() dto: UpdateUserRoleDto) {
+    const user = await this.usersService.updateRoleId(id, dto.roleId);
     return this.toResponse(user);
   }
 
   @Put(':id')
-  @ApiOperation({ summary: 'Cập nhật user: email, password, role (chỉ admin)' })
+  @RequirePermissions('users:write')
+  @ApiOperation({ summary: 'Cập nhật user: email, password, roleId, status' })
   @ApiOkResponse({ description: 'User sau khi cập nhật', type: UserResponseDto })
   async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     const user = await this.usersService.update(id, dto);
@@ -96,7 +98,8 @@ export class UsersController {
     return {
       id: user.id,
       email: user.email,
-      role: user.role,
+      roleId: user.roleId,
+      roleName: user.role?.name ?? null,
       status: user.status,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

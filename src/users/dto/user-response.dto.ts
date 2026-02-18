@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserRole, UserStatus } from '../user.entity';
+import { UserStatus } from '../user.entity';
 
 /** User trả về từ API (không có password) */
 export class UserResponseDto {
@@ -9,8 +9,11 @@ export class UserResponseDto {
   @ApiProperty({ example: 'user@example.com' })
   email: string;
 
-  @ApiProperty({ enum: UserRole })
-  role: UserRole;
+  @ApiProperty({ description: 'ID role' })
+  roleId: string;
+
+  @ApiProperty({ description: 'Tên role', example: 'user', nullable: true })
+  roleName: string | null;
 
   @ApiProperty({ enum: UserStatus, description: 'active | inactive' })
   status: UserStatus;

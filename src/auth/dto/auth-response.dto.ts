@@ -1,5 +1,4 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserRole } from '../../users/user.entity';
 
 /** Response của login và register */
 export class AuthResponseDto {
@@ -7,13 +6,21 @@ export class AuthResponseDto {
   access_token: string;
 
   @ApiProperty({
-    description: 'Thông tin user',
-    example: { id: 'uuid', email: 'user@example.com', role: 'user' },
+    description: 'Thông tin user (có roleId, roleName, permissionCodes)',
+    example: {
+      id: 'uuid',
+      email: 'user@example.com',
+      roleId: 'uuid',
+      roleName: 'user',
+      permissionCodes: ['movies:read'],
+    },
   })
   user: {
     id: string;
     email: string;
-    role: UserRole;
+    roleId: string;
+    roleName: string | null;
+    permissionCodes: string[];
   };
 }
 
@@ -24,6 +31,12 @@ export class UserMeResponseDto {
   @ApiProperty({ example: 'user@example.com' })
   email: string;
 
-  @ApiProperty({ enum: UserRole })
-  role: UserRole;
+  @ApiProperty({ description: 'ID role' })
+  roleId: string;
+
+  @ApiProperty({ description: 'Tên role', example: 'user' })
+  roleName: string | null;
+
+  @ApiProperty({ description: 'Danh sách mã permission', type: [String] })
+  permissionCodes: string[];
 }

@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { User } from './user.entity';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { UserRole, UserStatus } from './user.entity';
+import { UserStatus } from './user.entity';
 
 export type UsersFindAllResult = {
   items: User[];
@@ -24,14 +24,17 @@ export class UsersService {
   async findAll(
     page = 1,
     limit = 10,
-    role?: UserRole,
+    roleId?: string,
     status?: UserStatus,
   ): Promise<UsersFindAllResult> {
     const safeLimit = Math.min(Math.max(1, limit), 50);
     const safePage = Math.max(1, page);
-    const qb = this.userRepository.createQueryBuilder('user').orderBy('user.createdAt', 'DESC');
-    if (role) {
-      qb.andWhere('user.role = :role', { role });
+    const qb = this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .orderBy('user.createdAt', 'DESC');
+    if (roleId) {
+      qb.andWhere('user.roleId = :roleId', { roleId });
     }
     if (status) {
       qb.andWhere('user.status = :status', { status });
@@ -53,17 +56,21 @@ export class UsersService {
   }
 
   async findByIdOrThrow(id: string): Promise<User> {
-    const user = await this.findById(id);
+    const user = await this.userRepository.findOne({
+      where: { id },
+      relations: ['role'],
+    });
     if (!user) {
       throw new NotFoundException('User không tồn tại');
     }
     return user;
   }
 
-  async updateRole(id: string, role: UserRole): Promise<User> {
+  async updateRoleId(id: string, roleId: string): Promise<User> {
     const user = await this.findByIdOrThrow(id);
-    user.role = role;
-    return this.userRepository.save(user);
+    user.roleId = roleId;
+    await this.userRepository.save(user);
+    return this.findByIdOrThrow(id);
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<User> {
@@ -83,8 +90,8 @@ export class UsersService {
       user.password = await bcrypt.hash(dto.password, 10);
     }
 
-    if (dto.role !== undefined) {
-      user.role = dto.role;
+    if (dto.roleId !== undefined) {
+      user.roleId = dto.roleId;
     }
 
     if (dto.status !== undefined) {

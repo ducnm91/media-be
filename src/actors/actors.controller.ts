@@ -11,9 +11,10 @@ import { CreateActorDto } from './dto/create-actor.dto';
 import { UpdateActorDto } from './dto/update-actor.dto';
 import { Actor } from './actor.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { User, UserRole } from '../users/user.entity';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { User } from '../users/user.entity';
+import type { UserWithPermissions } from '../users/user.entity';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
@@ -27,8 +28,8 @@ export class ActorsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Danh sách diễn viên (public)' })
   @ApiOkResponse({ description: 'Danh sách diễn viên', type: [Actor] })
-  findAll(@CurrentUser() user?: User) {
-    const includeInactive = user?.role === UserRole.ADMIN;
+  findAll(@CurrentUser() user?: UserWithPermissions) {
+    const includeInactive = user?.permissionCodes?.includes('actors:read_inactive') ?? false;
     return this.actorsService.findAll(includeInactive);
   }
 
@@ -40,30 +41,30 @@ export class ActorsController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('actors:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tạo diễn viên (chỉ admin)' })
+  @ApiOperation({ summary: 'Tạo diễn viên' })
   @ApiCreatedResponse({ description: 'Diễn viên đã tạo', type: Actor })
   create(@Body() dto: CreateActorDto) {
     return this.actorsService.create(dto);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('actors:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cập nhật diễn viên (chỉ admin)' })
+  @ApiOperation({ summary: 'Cập nhật diễn viên' })
   @ApiOkResponse({ description: 'Diễn viên đã cập nhật', type: Actor })
   update(@Param('id') id: string, @Body() dto: UpdateActorDto) {
     return this.actorsService.update(id, dto);
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('actors:write')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Xóa diễn viên (chỉ admin)' })
+  @ApiOperation({ summary: 'Xóa diễn viên' })
   remove(@Param('id') id: string) {
     return this.actorsService.remove(id);
   }

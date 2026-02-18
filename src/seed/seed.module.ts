@@ -9,11 +9,15 @@ import { CommentsModule } from '../comments/comments.module';
 import { WatchHistoryModule } from '../watch-history/watch-history.module';
 import { ActorsModule } from '../actors/actors.module';
 import { TagsModule } from '../tags/tags.module';
+import { PermissionsModule } from '../permissions/permissions.module';
+import { RolesModule } from '../roles/roles.module';
 
 @Module({
   imports: [
     AuthModule,
     UsersModule,
+    PermissionsModule,
+    RolesModule,
     GenresModule,
     MoviesModule,
     ActorsModule,
