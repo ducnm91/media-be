@@ -4,7 +4,15 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { User } from './user.entity';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { UserRole } from './user.entity';
+import { UserRole, UserStatus } from './user.entity';
+
+export type UsersFindAllResult = {
+  items: User[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+};
 
 @Injectable()
 export class UsersService {
@@ -13,10 +21,27 @@ export class UsersService {
     private readonly userRepository: Repository<User>,
   ) {}
 
-  async findAll(): Promise<User[]> {
-    return this.userRepository.find({
-      order: { createdAt: 'DESC' },
-    });
+  async findAll(
+    page = 1,
+    limit = 10,
+    role?: UserRole,
+    status?: UserStatus,
+  ): Promise<UsersFindAllResult> {
+    const safeLimit = Math.min(Math.max(1, limit), 50);
+    const safePage = Math.max(1, page);
+    const qb = this.userRepository.createQueryBuilder('user').orderBy('user.createdAt', 'DESC');
+    if (role) {
+      qb.andWhere('user.role = :role', { role });
+    }
+    if (status) {
+      qb.andWhere('user.status = :status', { status });
+    }
+    const [items, total] = await qb
+      .take(safeLimit)
+      .skip((safePage - 1) * safeLimit)
+      .getManyAndCount();
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    return { items, total, page: safePage, limit: safeLimit, totalPages };
   }
 
   async findByEmail(email: string): Promise<User | null> {

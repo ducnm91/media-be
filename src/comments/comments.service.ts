@@ -81,6 +81,53 @@ export class CommentsService {
     return this.commentRepository.count({ where: { movieId } });
   }
 
+  /** Danh sách comment toàn hệ thống cho admin: phân trang, lọc theo movieId (chỉ comment gốc, không replies). */
+  async findAllForAdmin(
+    movieId?: string,
+    page = 1,
+    limit = 20,
+  ): Promise<{
+    items: Record<string, unknown>[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
+    const safeLimit = Math.min(Math.max(1, limit), 50);
+    const safePage = Math.max(1, page);
+    const qb = this.commentRepository
+      .createQueryBuilder('comment')
+      .leftJoinAndSelect('comment.user', 'user')
+      .leftJoinAndSelect('comment.movie', 'movie')
+      .where('comment.parentId IS NULL');
+    if (movieId) {
+      qb.andWhere('comment.movieId = :movieId', { movieId });
+    }
+    qb.orderBy('comment.createdAt', 'DESC')
+      .take(safeLimit)
+      .skip((safePage - 1) * safeLimit);
+    const [items, total] = await qb.getManyAndCount();
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    const movie = (c: Comment) => c.movie as { id: string; title: string } | undefined;
+    const user = (c: Comment) => c.user as { id: string; email: string } | undefined;
+    return {
+      items: items.map((c) => ({
+        id: c.id,
+        content: c.content,
+        movieId: c.movieId,
+        parentId: c.parentId,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+        user: user(c) ? { id: user(c)!.id, email: user(c)!.email } : undefined,
+        movie: movie(c) ? { id: movie(c)!.id, title: movie(c)!.title } : undefined,
+      })),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages,
+    };
+  }
+
   async findOne(id: string): Promise<Comment> {
     const comment = await this.commentRepository.findOne({
       where: { id },

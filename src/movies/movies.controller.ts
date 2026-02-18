@@ -113,6 +113,11 @@ export class MoviesController {
     required: false,
     description: 'Lọc phim theo diễn viên (UUID của actor trong bảng actors).',
   })
+  @ApiQuery({
+    name: 'tagId',
+    required: false,
+    description: 'Lọc phim theo tag (UUID của tag trong bảng tags).',
+  })
   @ApiOkResponse({
     description:
       'Trả về { items: Movie[], total, page, limit, totalPages }. Mỗi item có id, title, slug, description, posterUrl, trailerUrl, viewCount, genreId, genre, ...',
@@ -128,6 +133,7 @@ export class MoviesController {
     @Query('minViewCount') minViewCount?: string,
     @Query('maxViewCount') maxViewCount?: string,
     @Query('actorId') actorId?: string,
+    @Query('tagId') tagId?: string,
     @CurrentUser() user?: User,
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
@@ -152,6 +158,7 @@ export class MoviesController {
       Number.isFinite(minViewCountNum) ? minViewCountNum : undefined,
       Number.isFinite(maxViewCountNum) ? maxViewCountNum : undefined,
       actorId,
+      tagId,
       includeInactive,
     );
   }

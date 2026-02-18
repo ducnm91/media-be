@@ -76,6 +76,7 @@ export class MoviesService {
     minViewCount?: number,
     maxViewCount?: number,
     actorId?: string,
+    tagId?: string,
     includeInactive = false,
   ): Promise<{ items: Movie[]; total: number; page: number; limit: number; totalPages: number }> {
     const safeLimit = Math.min(Math.max(1, limit), 50);
@@ -86,6 +87,7 @@ export class MoviesService {
       .createQueryBuilder('movie')
       .leftJoinAndSelect('movie.genre', 'genre')
       .leftJoinAndSelect('movie.actors', 'actors')
+      .leftJoinAndSelect('movie.tags', 'tags')
       .distinct(true);
 
     if (!includeInactive) {
@@ -121,6 +123,9 @@ export class MoviesService {
     if (actorId) {
       qb.andWhere('actors.id = :actorId', { actorId });
     }
+    if (tagId) {
+      qb.andWhere('tags.id = :tagId', { tagId });
+    }
 
     if (sortBy === 'viewCount') {
       qb.orderBy('movie.viewCount', orderDirection).addOrderBy('movie.id', 'ASC');
@@ -141,7 +146,7 @@ export class MoviesService {
   async findOne(id: string): Promise<Movie> {
     const movie = await this.movieRepository.findOne({
       where: { id },
-      relations: ['genre', 'actors'],
+      relations: ['genre', 'actors', 'tags'],
     });
     if (!movie) throw new NotFoundException('Phim không tồn tại');
     return movie;
